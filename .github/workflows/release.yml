@@ -13,6 +13,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - name: Kontrola osobních dat v repu
+        run: bash tools/check-private.sh
       - name: Verze z web/core.js
         id: ver
         env:
@@ -49,6 +51,9 @@ jobs:
           echo "== Podpis APK =="
           "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --print-certs "dist/KryptoSprava-${{ steps.ver.outputs.v }}.apk" | grep -i "SHA-256"
           if [ -n "$KS_B64" ] && "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --print-certs "dist/KryptoSprava-${{ steps.ver.outputs.v }}.apk" | grep -qi "CN=Android Debug"; then echo "CHYBA: APK je podepsané debug klíčem"; exit 1; fi
+      - name: Kontrola osobních dat v balíčcích a APK
+        if: steps.ver.outputs.skip != '1'
+        run: bash tools/check-private.sh dist
       - uses: softprops/action-gh-release@v2
         if: steps.ver.outputs.skip != '1'
         with:

@@ -4,6 +4,12 @@ on:
   push:
     branches-ignore: [main]
 jobs:
+  soukromi:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Kontrola osobních dat v repu
+        run: bash tools/check-private.sh
   apk:
     runs-on: ubuntu-latest
     steps:
@@ -19,6 +25,8 @@ jobs:
         run: |
           mkdir -p android/app/src/main/assets && cp -r web android/app/src/main/assets/web
           gradle -p android --no-daemon :app:assembleDebug
+          mkdir -p dist && cp android/app/build/outputs/apk/debug/*.apk dist/
+          bash tools/check-private.sh dist
   pc-zip:
     runs-on: ubuntu-latest
     steps:

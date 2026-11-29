@@ -25,7 +25,7 @@ for os in Windows Linux Mac; do
   esac
   (cd "dist/$os" && zip -qr -X "../Krypto-sprava-$V-$os.zip" Krypto-sprava)
 done
-# kontrola: v balíčcích nesmí být osobní data
-if unzip -l "dist/*.zip" 2>/dev/null | grep -E '(^|/)(data|exporty|files)/' ; then echo "CHYBA: osobní data v balíčku" >&2; exit 1; fi
 rm -f dist/pyemb.zip
+# kontrola: v balíčcích nesmí být osobní data (adresy, xpub, state.json, exporty, klíče)
+bash tools/check-private.sh dist
 ls -la dist/*.zip

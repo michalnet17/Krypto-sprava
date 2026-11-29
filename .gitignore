@@ -3,6 +3,17 @@ data/
 exporty/
 files/
 *.json.bak
+state*.json
+sync*.json
+*.csv
+*.xlsx
+*.xls
+*.asc
+*.gpg
+*.pgp
+*.p12
+*.pem
+*.key
 # sestavení
 android/.gradle/
 android/build/
