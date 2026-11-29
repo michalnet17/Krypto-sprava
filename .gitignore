@@ -14,6 +14,12 @@ sync*.json
 *.p12
 *.pem
 *.key
+*.pfx
+*seed*
+*mnemonic*
+wallet.dat
+id_rsa*
+id_ed25519*
 # sestavení
 android/.gradle/
 android/build/

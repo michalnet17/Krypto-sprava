@@ -1,0 +1,7 @@
+# Veřejné konstanty, které kontrola osobních dat nesmí hlásit (jedna na řádek).
+# Donate adresy se berou automaticky z donate.json – sem je nepiš.
+# SPL Token program a Token-2022 program (Solana, veřejné ID programů)
+TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA
+TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb
+# base58 abeceda (crypto.js)
+123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz
