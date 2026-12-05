@@ -252,8 +252,10 @@ const Pair = (() => {
             if (dj.blob) {
               const dm = await open(p.k, dj.blob), d = dm.data || {};
               if (dm.hash !== R) dataMsg = ' Data z PC jsou k jinému nastavení – na PC dej Aktualizovat.';
-              else if ((d.at || 0) > dataAt(st)) { applyData(st, d); p.dataAt = d.at; dataMsg = ' Převzata i data z PC (stav k ' + new Date(d.at).toLocaleString('cs-CZ') + ').'; }
-              else if (opt.manual) dataMsg = ' Data v mobilu jsou stejně nová nebo novější než na PC.';
+              // převzít, když jsou novější než to, co už mobil od PC má, a než jeho poslední ÚPLNĚ úspěšná vlastní aktualizace
+              // (částečně nepovedená aktualizace v mobilu nesmí zablokovat úplná data z PC)
+              else if ((d.at || 0) > Math.max(p.dataAt || 0, st.fullSyncAt || 0)) { applyData(st, d); p.dataAt = d.at; dataMsg = ' Převzata i data z PC (stav k ' + new Date(d.at).toLocaleString('cs-CZ') + ').'; }
+              else if (opt.manual) dataMsg = ' Data z PC už mobil má (stav k ' + new Date(d.at).toLocaleString('cs-CZ') + ')' + ((st.fullSyncAt || 0) >= (d.at || 0) ? ' a sám se aktualizoval později' : '') + '.';
             } else if (opt.manual) dataMsg = ' PC zatím nemá stažená data – na PC dej Aktualizovat.';
           } catch (e) { dataMsg = ' Data z PC se nepodařilo převzít: ' + e.message; }
         }

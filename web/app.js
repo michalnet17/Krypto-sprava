@@ -50,7 +50,7 @@
   const KIND = { incoming: 'příchozí (původ neznámý)', buy: 'nákup', sell: 'prodej', fee: 'poplatek', income: 'příjem', reward: 'staking', refund: 'vratka', transfer: 'převod', gift: 'ztráta/dar', gone: 'odešlo (nevrátilo se)' };
   const FLOW = { withdraw: 'výběr z burzy', deposit: 'vklad na burzu', chain_in: 'příchozí', chain_out: 'odchozí' };
 
-  let state = null, R = null, tab = 'prehled', busy = false, PR = null;
+  let state = null, R = null, tab = 'prehled', busy = false, PR = null, phoneSyncQueued = false;
   const ui = { year: 'all', onlyTodo: false, q: '' };
 
   function defState() {
@@ -903,7 +903,10 @@
       }
       if (id === 'pairScanStop') { PR.stopScan(); ui2.scanning = false; render(); return true; }
       if (id === 'pairGo') { const t = $('#pairCodeIn'); await PR.phonePair(t ? t.value : ''); render(); return true; }
-      if (id === 'pairSync') { await PR.phoneSync({ manual: true }); return true; }
+      if (id === 'pairSync') {
+        if (busy) { phoneSyncQueued = true; status('Běží aktualizace dat – synchronizace s PC proběhne hned po ní, nemusíš nic dělat.'); return true; }
+        await PR.phoneSync({ manual: true }); return true;
+      }
       if (id === 'pairUnpair') { if (!confirm('Zrušit spárování s PC? Data v mobilu zůstanou.')) return true; await PR.phoneUnpair(); render(); return true; }
     } catch (e) { status('Synchronizace: ' + e.message, true); return true; }
     return false;
@@ -1016,11 +1019,14 @@
       await Sync.syncPrices(state, log, years.length ? Math.min(...years) : 2018);
       state.lastSync = Date.now();
       await save();
-      if (!fails.length) { status('Hotovo – data aktualizována ' + new Date().toLocaleString('cs-CZ')); setTimeout(() => $('#log').classList.add('hidden'), 4000); }
+      if (!fails.length) {
+        if (SYM === 'ALL') { state.fullSyncAt = state.lastSync; await save(); }   // úplná aktualizace všech mincí bez chyby (pro synchronizaci s PC)
+        status('Hotovo – data aktualizována ' + new Date().toLocaleString('cs-CZ')); setTimeout(() => $('#log').classList.add('hidden'), 4000);
+      }
     } catch (e) {
       log('CHYBA: ' + e.message); status('Aktualizace selhala: ' + e.message, true);
       await save();
-    } finally { busy = false; $('#btnSync').disabled = false; render(); setTimeout(() => { if (!busy) $('#log').classList.add('hidden'); }, 4000); if (syncQueued) { syncQueued = false; setTimeout(doSync, 300); } }
+    } finally { busy = false; $('#btnSync').disabled = false; render(); setTimeout(() => { if (!busy) $('#log').classList.add('hidden'); }, 4000); if (syncQueued) { syncQueued = false; setTimeout(doSync, 300); } else if (phoneSyncQueued) { phoneSyncQueued = false; setTimeout(() => PR.phoneSync({ manual: true }), 300); } }
   }
 
   document.addEventListener('click', async ev => {
@@ -1152,8 +1158,9 @@
     checkUpdate(false);
     if (state.pair && state.pair.role === 'pc') { PR.pcPoll(true); PR.publish(true); PR.publishData(true); PR.pcCheckInbox(); }
     if (!Platform.isAndroid) setInterval(() => { if (state.pair && tab === 'nastaveni' && $('#pairStat')) fillPair(); }, 5000);
-    if (state.pair && state.pair.role === 'phone') await PR.phoneSync({ auto: true });
-    // automatická aktualizace, pokud jsou data starší než 12 h
-    if (state.settings.stakeAddresses.length && (!state.lastSync || Date.now() - state.lastSync > 12 * 3600000)) doSync();
+    // mobil doma: nastavení i data převezme z PC a sám nestahuje
+    const ps = state.pair && state.pair.role === 'phone' ? await PR.phoneSync({ auto: true }) : null;
+    // automatická aktualizace, pokud jsou data starší než 12 h (ne, když se mobil právě sladil s PC – data má od něj)
+    if (!(ps && ps.ok) && state.settings.stakeAddresses.length && (!state.lastSync || Date.now() - state.lastSync > 12 * 3600000)) doSync();
   })();
 })();
