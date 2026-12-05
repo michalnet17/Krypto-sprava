@@ -6,7 +6,7 @@ import json, os, re, sys, io, hashlib, zipfile, shutil, subprocess, tempfile, th
 from http.server import ThreadingHTTPServer, SimpleHTTPRequestHandler
 from urllib.parse import urlparse
 
-VERSION = '0.4.19'
+VERSION = '0.4.20'
 REPO = 'michalnet17/krypto-sprava'
 PORT = int(os.environ.get('ADA_DANE_PORT', '8765'))
 BASE = os.path.dirname(os.path.abspath(__file__))

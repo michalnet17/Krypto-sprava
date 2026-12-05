@@ -125,3 +125,19 @@ tr.tokhid td { opacity:.55; }
 }
 .mono { font-family:ui-monospace,Consolas,monospace; overflow-wrap:anywhere; }
 .updbar.hidden { display:none; }
+
+/* Všechny mince na širokém displeji: dlaždice nahoře, vlevo tabulka a příjmy po letech, vpravo grafy a limit */
+.share { display:inline-block; width:46px; height:6px; border-radius:3px; background:var(--line); vertical-align:middle; overflow:hidden; }
+.share > span { display:block; height:100%; background:var(--acc); }
+.kpirow .kpi h3 { margin-bottom:4px; }
+@media (min-width:1300px) {
+  main { max-width:1840px; }
+  .kpirow { grid-template-columns:repeat(5, 1fr); }
+  .allgrid { display:grid; grid-template-columns:minmax(0, 1.75fr) minmax(380px, 1fr); grid-template-areas:'port side' 'years side'; gap:12px; align-items:start; }
+  .allgrid > .agport { grid-area:port; } .allgrid > .agside { grid-area:side; } .allgrid > .agyears { grid-area:years; }
+  .allgrid > .agside .charts { flex-direction:column; align-items:stretch; gap:10px; }
+  .allgrid > .agside .charts > * { flex:0 0 auto; }
+  .allgrid .card { margin-bottom:0; } .agside > .card + .card { margin-top:12px; }
+}
+@media (max-width:600px) { .kpirow { display:none; } }   /* mobil zatím beze změny */
+.kpirow .card { margin-bottom:0; }
