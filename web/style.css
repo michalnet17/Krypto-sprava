@@ -94,3 +94,33 @@ span.tlogo { display:inline-block; width:20px; height:20px; border-radius:50%; v
 
 tr.tsep td { background:var(--bg); border-top:2px solid var(--line); padding-top:10px; }
 tr.tokhid td { opacity:.55; }
+
+/* mobil: seznam mincí místo široké tabulky, kompaktní hlavička, sbalitelný záznam */
+.show-m { display:none; }
+.lbl { pointer-events:none; }
+.status { overflow-wrap:anywhere; }
+.mlist { flex-direction:column; gap:8px; }
+.mcoin { border:1px solid var(--line); border-radius:10px; padding:8px 10px; }
+.mcoin.mtot { background:var(--bg); }
+.mc-h { display:flex; justify-content:space-between; align-items:center; gap:8px; font-size:15px; }
+.mc-r { display:flex; justify-content:space-between; align-items:center; gap:8px; margin-top:3px; flex-wrap:wrap; }
+.mc-r > span:last-child { text-align:right; margin-left:auto; }
+.mc-r.tokhid { opacity:.55; }
+.mc-open { margin-top:6px; }
+.logbtn { margin-left:10px; }
+@media (max-width:600px) {
+  .show-m { display:block; } .mlist.show-m { display:flex; }
+  html, body { overflow-x:hidden; }
+  header { flex-wrap:wrap; gap:6px; padding:8px; position:static; }
+  .brand { font-size:15px; white-space:nowrap; }
+  .actions { width:100%; gap:5px; }
+  .actions select { flex:1; min-width:0; }
+  .actions .lbl { display:none; }
+  .actions .btn, .actions button { padding:7px 11px; }
+  nav { top:0; }
+  nav button { padding:9px 10px; }
+  .log { max-height:22vh; font-size:11px; }
+  .updbar { margin:8px 8px 0; }
+}
+.mono { font-family:ui-monospace,Consolas,monospace; overflow-wrap:anywhere; }
+.updbar.hidden { display:none; }

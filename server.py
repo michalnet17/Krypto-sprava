@@ -6,7 +6,7 @@ import json, os, sys, shutil, subprocess, tempfile, threading, time, webbrowser,
 from http.server import ThreadingHTTPServer, SimpleHTTPRequestHandler
 from urllib.parse import urlparse
 
-VERSION = '0.4.6'
+VERSION = '0.4.14'
 PORT = int(os.environ.get('ADA_DANE_PORT', '8765'))
 BASE = os.path.dirname(os.path.abspath(__file__))
 WEB = os.path.join(BASE, 'web')
@@ -371,7 +371,8 @@ def sync_stop():
 def sync_info():
     c = _sync_cfg()
     return {'ok': True, 'enabled': bool(c.get('token')), 'running': _sync['srv'] is not None, 'error': _sync['error'],
-            'ips': lan_ips(), 'port': SYNC_PORT, 'lastPhone': _sync['last'], 'inbox': os.path.exists(SYNC_IN)}
+            'ips': lan_ips(), 'port': SYNC_PORT, 'lastPhone': _sync['last'], 'inbox': os.path.exists(SYNC_IN),
+            'exe': sys.executable, 'win': os.name == 'nt'}
 
 
 def sync_setup(req):

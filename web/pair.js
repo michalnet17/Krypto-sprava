@@ -180,7 +180,7 @@ const Pair = (() => {
         last = r;
         if (r.status === 403) throw new Error('PC mobil nezná – na PC se asi vytvořil nový párovací kód. Spáruj znovu.');
       }
-      const e = new Error('PC není dostupné' + (last && last.status ? ` (HTTP ${last.status})` : '') + ' – je zapnuté, běží na něm appka a jsi na stejné Wi-Fi?');
+      const e = new Error('PC není dostupné (' + hosts.join(', ') + ':' + p.port + (last && last.status ? `, HTTP ${last.status}` : '') + '). Zkontroluj: 1) PC je zapnuté a běží na něm appka, 2) mobil je na stejné Wi-Fi, 3) Windows firewall pouští appku (návod je na PC v Nastavení → Synchronizace s mobilem), 4) pokud se změnila adresa PC (viz PC Nastavení), spáruj znovu.');
       e.offline = true; throw e;
     }
     /** mobil: porovná nastavení s PC a přenese novější stranu */

@@ -58,8 +58,18 @@
   }
   async function save() { try { await Platform.saveState(state); if (PR) PR.onSaved().catch(e => log('Synchronizace: ' + e.message)); } catch (e) { status('Uložení selhalo: ' + e.message, true); } }
   const logBuf = []; let lastError = null;
+  /** technickou chybu sítě přeloží do češtiny (mobil bez internetu, zablokované DNS) */
+  function netHint(t) {
+    if (/UnknownHost|Unable to resolve host|ERR_NAME_NOT_RESOLVED|No address associated/i.test(t))
+      return 'Zařízení se nemůže připojit k internetu (nenajde server). Zkontroluj připojení' + (Platform.isAndroid ? ', v telefonu Nastavení → Aplikace → Krypto správa → Mobilní data (povolit Wi-Fi i data) a Nastavení → Připojení → Soukromé DNS = Automaticky.' : ' a případný blokátor reklam / firewall.');
+    if (/SocketTimeout|timed out|ConnectException|Failed to connect/i.test(t)) return 'Server neodpovídá – zkus to za chvíli znovu, případně zkontroluj připojení.';
+    return '';
+  }
   function status(t, bad) {
-    const s = $('#status'); s.textContent = t; s.classList.toggle('hidden', !t); s.style.color = bad ? 'var(--badtxt)' : '';
+    const s = $('#status'), h = bad && t ? netHint(t) : '';
+    s.textContent = h ? h : t; s.classList.toggle('hidden', !t); s.style.color = bad ? 'var(--badtxt)' : '';
+    if (h) s.title = t;
+    if (bad && t && $('#log').textContent) { const b = document.createElement('button'); b.className = 'btn sec small logbtn'; b.id = 'toggleLog'; b.textContent = 'Záznam'; s.appendChild(b); }
     if (bad && t) {
       lastError = { t, at: new Date().toISOString() };
       if (REPO) { const b = document.createElement('button'); b.className = 'btn sec small'; b.id = 'reportBug'; b.textContent = 'Nahlásit chybu'; b.style.marginLeft = '10px'; s.appendChild(b); }
@@ -681,7 +691,22 @@
     const ys = {};
     for (const x of rows) for (const y of Object.values(x.r.years)) { const o = ys[y.year] = ys[y.year] || { year: y.year, by: {}, tot: 0, rewards: 0 }; const inc = state.settings.includeExemptInLimit ? y.income : y.incomeNon; if (inc) { o.by[x.sym] = inc; o.tot += inc; } o.rewards += y.rewardsCzk || 0; }
     const yl = Object.values(ys).filter(o => o.tot > 0 || o.rewards > 0).sort((a, b) => b.year - a.year);
-    return `<div class="card"><h3>Všechny mince – portfolio</h3><div class="tw"><table><tr><th>Mince</th><th class="n">Množství</th><th class="n">Cena</th><th class="n">Hodnota</th><th class="n">Od začátku</th><th class="n">> 3 roky</th><th class="n">≤ 3 roky</th><th></th></tr>
+    const gainLine = g => !g || g.gain == null ? '<span class="mut">od začátku –</span>'
+      : `<span class="${CLS(g.gain)}">${g.pct != null ? `<b>${PCT(g.pct)}</b> · ` : ''}${SG(g.gain, MK)}</span>`;
+    const mList = `<div class="mlist show-m">
+      ${rows.map(x => `<div class="mcoin"><div class="mc-h"><span><b>${esc(x.sym)}</b> <span class="small mut">${esc(x.c.name || '')}</span></span><b>${MU(x.val)}</b></div>
+        <div class="mc-r small"><span>${C.fmtN(x.qty, x.c.dp || 4)} · ${PU(x.s.priceUsd)}</span>${gainLine(x.g)}</div>
+        <div class="mc-r small"><span><span class="ok">&gt;3 r ${C.fmtN(x.s.oldAda, x.c.dp || 4)}</span> · <span class="warn">≤3 r ${C.fmtN(x.s.youngAda, x.c.dp || 4)}</span></span>${x.g && x.g.inv > 0.5 ? `<span class="mut">vloženo ${MK(x.g.inv)}</span>` : ''}</div>
+        ${x.g && x.g.invEst > 0.5 ? `<div class="mc-r small mut"><span></span><span>z toho odhad ${MK(x.g.invEst)}</span></div>` : ''}
+        <button class="btn sec small mc-open" data-coin="${esc(x.sym)}">otevřít ${esc(x.sym)}</button></div>`).join('')}
+      ${!allToks.length && !tSt.length ? '' : `<div class="mcoin"><div class="mc-h"><b>Tokeny na sítích</b><button class="btn sec small" id="tokShowAll2">${showAll ? 'schovat skryté' : `skryté (${nHid})`}</button></div>
+        ${tSt.map(x => `<div class="small warn">${esc(x)}</div>`).join('')}
+        ${toks.map(t => `<div class="mc-r small${t.hidden ? ' tokhid' : ''}"><span><b>${esc(t.sym)}</b> <span class="pill">${t.net}</span> ${C.fmtN(t.qty, t.dp)}</span><span>${t.val != null ? `<b>${MU(t.val)}</b>` : '<span class="mut">–</span>'} <button class="btn sec small" data-tokhide="${esc(t.id)}">${t.manual ? 'zobrazit' : 'skrýt'}</button></span></div>`).join('')}</div>`}
+      <div class="mcoin mtot"><div class="mc-h"><b>Celkem</b><b>${MU(totUsd)}</b></div>
+        ${tg.n ? `<div class="mc-r small"><span>od začátku</span>${gainLine({ gain: tg.gain, pct: tgPct })}</div>` : ''}
+        ${tg.inv > 0.5 ? `<div class="mc-r small"><span>vloženo</span><b>${MK(tg.inv)}</b></div>${tg.est > 0.5 ? `<div class="mc-r small mut"><span></span><span>z toho odhad ${MK(tg.est)}</span></div>` : ''}` : ''}
+        ${tokUsd ? `<div class="mc-r small mut"><span>vč. tokenů</span><span>${MU(tokUsd)}</span></div>` : ''}</div></div>`;
+    return `<div class="card"><h3>Všechny mince – portfolio</h3>${mList}<div class="tw hide-m"><table><tr><th>Mince</th><th class="n">Množství</th><th class="n">Cena</th><th class="n">Hodnota</th><th class="n">Od začátku</th><th class="n">> 3 roky</th><th class="n">≤ 3 roky</th><th></th></tr>
       ${rows.map(x => `<tr><td><b>${esc(x.sym)}</b> <span class="small mut">${esc(x.c.name || '')}</span></td><td class="n">${C.fmtN(x.qty, x.c.dp || 4)}</td><td class="n">${PU(x.s.priceUsd)}</td><td class="n"><b>${MU(x.val)}</b></td><td class="n">${sinceCell(x.g)}</td>
         <td class="n ok">${C.fmtN(x.s.oldAda, x.c.dp || 4)}</td><td class="n warn">${C.fmtN(x.s.youngAda, x.c.dp || 4)}</td><td><button class="btn sec small" data-coin="${esc(x.sym)}">otevřít</button></td></tr>`).join('')}
       ${tokRows}
@@ -775,6 +800,13 @@
           <details class="small"><summary>Párovací kód jako text</summary><div id="pairCode" class="mono small" style="word-break:break-all;margin:6px 0"></div><button class="btn sec small" id="pairCopy">Kopírovat kód</button></details>
           <div class="row2"><button class="btn sec small" id="pairNew">Nový párovací kód</button> <button class="btn bad small" id="pairOff">Vypnout synchronizaci</button></div>
           <p class="small mut">Kód je tajný – kdo ho má, vidí tvoje adresy. Nový kód odpojí dříve spárovaný mobil.</p>
+          <details class="small" id="pairHelp"><summary><b>Mobil se nepřipojí?</b></summary>
+            <ol style="margin:6px 0;padding-left:18px">
+              <li>Mobil i PC musí být na <b>stejné Wi-Fi</b> (ne mobilní data, ne host síť routeru).</li>
+              <li>Ve Windows musí být Wi-Fi nastavená jako <b>Soukromá síť</b>: Nastavení → Síť a internet → Wi-Fi → (tvoje síť) → Typ profilu sítě = Soukromá.</li>
+              <li><b>Windows firewall</b> musí appku pustit: Start → napiš „Povolit aplikaci přes bránu Windows Firewall“ → Změnit nastavení → Povolit jinou aplikaci → Procházet → vyber <span id="pairExe" class="mono">python.exe ze složky appky</span> → Přidat → zaškrtni <b>Soukromá</b> → OK. Pokud už tam „python“ je, jen zaškrtni Soukromá (u všech řádků python).</li>
+              <li>Když se změní adresa PC (výše), spáruj mobil znovu přes QR.</li>
+            </ol></details>
         </div></div></div>`;
     }
     if (!p) return `<div class="card"><h3>Synchronizace s PC</h3>
@@ -799,6 +831,8 @@
     const code = Pair.code(info.ips, info.port, p.k);
     if (box.dataset.code !== code) { box.innerHTML = Pair.qrSvg(code); box.dataset.code = code; }
     const c = $('#pairCode'); if (c && c.textContent !== code) c.textContent = code;
+    const ex = $('#pairExe'); if (ex && info.exe && ex.textContent !== info.exe) ex.textContent = info.exe;
+    const hp = $('#pairHelp'); if (hp && !info.lastPhone && !hp.dataset.auto) { hp.open = true; hp.dataset.auto = '1'; }
     if (st) st.textContent = `Adresa PC: ${info.ips.join(', ')} · port ${info.port}` + (info.lastPhone ? ' · mobil naposledy ' + new Date(info.lastPhone).toLocaleString('cs-CZ') : ' · mobil se zatím nepřipojil');
   }
   async function pairHandle(id) {
@@ -936,7 +970,7 @@
     } catch (e) {
       log('CHYBA: ' + e.message); status('Aktualizace selhala: ' + e.message, true);
       await save();
-    } finally { busy = false; $('#btnSync').disabled = false; render(); if (syncQueued) { syncQueued = false; setTimeout(doSync, 300); } }
+    } finally { busy = false; $('#btnSync').disabled = false; render(); setTimeout(() => { if (!busy) $('#log').classList.add('hidden'); }, 4000); if (syncQueued) { syncQueued = false; setTimeout(doSync, 300); } }
   }
 
   document.addEventListener('click', async ev => {
@@ -949,6 +983,7 @@
     }
     if (t.id === 'log' && !busy) { t.classList.add('hidden'); return; }
     if (t.id === 'btnSync') return doSync();
+    if (t.id === 'toggleLog') return $('#log').classList.toggle('hidden');
     if (t.id === 'reportBug') return openExternal(bugReportUrl());
     if (t.id === 'updNow') { await checkUpdate(true); return render(); }
     if (t.id === 'updLater') { (state.update = state.update || {}).dismissed = state.update.latest; await save(); return showUpdate(); }
