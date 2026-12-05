@@ -96,6 +96,11 @@ public class MainActivity extends Activity {
         s.setAllowFileAccess(true);
         s.setAllowContentAccess(true);
         s.setMediaPlaybackRequiresUserGesture(false);
+        // vzhled jako běžná appka: bez přiblížení prsty a bez zvětšení písma ze systému (rozbíjelo rozložení)
+        s.setSupportZoom(false);
+        s.setBuiltInZoomControls(false);
+        s.setDisplayZoomControls(false);
+        s.setTextZoom(100);
         web.setBackgroundColor(Color.parseColor("#0f1420"));
         web.addJavascriptInterface(new Bridge(), "AndroidBridge");
         web.setWebChromeClient(new WebChromeClient() {

@@ -113,8 +113,9 @@ tr.tokhid td { opacity:.55; }
   html, body { overflow-x:hidden; }
   header { flex-wrap:wrap; gap:6px; padding:8px; position:static; }
   .brand { font-size:15px; white-space:nowrap; }
-  .actions { width:100%; gap:5px; }
-  .actions select { flex:1; min-width:0; }
+  .actions { width:100%; gap:5px; flex-wrap:wrap; }
+  .actions select { flex:1 1 140px; min-width:0; }
+  main, .card, .mcoin { max-width:100%; box-sizing:border-box; }
   .actions .lbl { display:none; }
   .actions .btn, .actions button { padding:7px 11px; }
   nav { top:0; }
