@@ -42,7 +42,7 @@ a{color:inherit}
 </style>
 <header class="nav"><div class="wrap">
 <a class="brand" href="#top"><svg viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="46" fill="#F5A524"/><path d="M38 28v44M38 50l20-22M44 44l16 28" stroke="#1A1405" stroke-width="8" stroke-linecap="round" stroke-linejoin="round" fill="none"/></svg>Krypto správa</a>
-<nav class="links" aria-label="Sekce"><a href="#umi">Co umí</a><a href="#soukromi">Soukromí</a><a href="#stahnout">Stáhnout</a><a href="#start">Jak začít</a><a href="#otazky">Otázky</a></nav>
+<nav class="links" aria-label="Sekce"><a href="#ukazky">Ukázky</a><a href="#umi">Co umí</a><a href="#soukromi">Soukromí</a><a href="#stahnout">Stáhnout</a><a href="#start">Jak začít</a><a href="#otazky">Otázky</a><a href="prezentace.html">Prezentace</a></nav>
 <a class="btn" href="https://github.com/michalnet17/krypto-sprava">GitHub</a>
 </div></header>
 
@@ -99,6 +99,37 @@ a{color:inherit}
 </div></div>
 <p class="sample">Ukázka s vymyšlenými čísly.</p>
 </div>
+</div></section>
+
+<style>
+.gal{background:#0F1420;color:#EEF1F6}
+.gal h2{color:#EEF1F6}
+.sec.gal .sub{color:#B4BFD1}
+.shots{display:grid;grid-template-columns:minmax(0,2.2fr) minmax(0,1fr);gap:18px;margin-top:34px}
+.shots figure{margin:0;background:#182033;border:1px solid #2B3550;border-radius:14px;overflow:hidden;display:flex;flex-direction:column}
+.shots img{display:block;width:100%;height:auto}
+.shots .tall{position:relative;min-height:0}
+.shots .tall img{position:absolute;inset:0 0 auto 0;height:calc(100% - 48px);object-fit:cover;object-position:top}
+.shots .tall figcaption{margin-top:auto;position:relative;background:#182033}
+.shots figcaption{padding:12px 16px;font-size:14.5px;color:#B4BFD1;border-top:1px solid #2B3550}
+.shots figcaption b{color:#EEF1F6;font-weight:600}
+.row2s{grid-column:1 / -1;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px}
+.gal .sample{color:#8590A6}
+.gal a{color:#F7B84B}
+@media(max-width:800px){.shots{grid-template-columns:1fr}.row2s{grid-template-columns:1fr}.shots .tall img{position:static;height:auto;max-height:640px}}
+</style>
+<section class="band sec gal" id="ukazky"><div class="wrap">
+<h2>Jak to vypadá</h2>
+<p class="sub">Skutečné obrazovky appky, naplněné ukázkovým exportem z burzy. <a href="prezentace.html">Projít prezentaci</a></p>
+<div class="shots">
+<figure><img src="img/pc-prehled.jpg" alt="Přehled všech mincí na PC: dlaždice s hodnotou, ziskem a limitem, tabulka mincí, grafy a příjmy po letech" loading="lazy" width="1895" height="1060"><figcaption><b>Všechny mince na PC.</b> Hodnota, zisk, čistý vklad, časový test a limit na jedné obrazovce.</figcaption></figure>
+<figure class="tall"><img src="img/mobil.jpg" alt="Přehled mincí v mobilu: karty ADA, BTC a SOL s hodnotou a ziskem" loading="lazy" width="780" height="1688"><figcaption><b>Mobil.</b> Stejná data, karty místo tabulky.</figcaption></figure>
+<div class="row2s">
+<figure><img src="img/pc-ada.jpg" alt="Detail ADA: kde mince jsou, časový test, zisk a kolik jde letos prodat bez daně" loading="lazy" width="2000" height="1250"><figcaption><b>Detail mince.</b> Kolik je osvobozeno, kolik jde letos prodat bez daně a kdy se uvolní další.</figcaption></figure>
+<figure><img src="img/pc-dane.jpg" alt="Záložka Daně: souhrn po letech s limitem 100 000 Kč a prodeje metodou FIFO" loading="lazy" width="2000" height="1250"><figcaption><b>Daně.</b> Souhrn po letech, limit 100 000 Kč a každý prodej metodou FIFO.</figcaption></figure>
+</div>
+</div>
+<p class="sample">Čísla na obrázcích jsou z vymyšleného exportu, ne skutečné portfolio.</p>
 </div></section>
 
 <style>

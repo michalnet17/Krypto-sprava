@@ -2,7 +2,7 @@
 setlocal EnableExtensions
 cd /d "%~dp0"
 
-set "VER=0.4.20"
+set "VER=0.4.21"
 echo ==================================================
 echo Krypto sprava - build Android APK
 echo Verze: %VER%
