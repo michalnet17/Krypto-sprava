@@ -40,5 +40,11 @@ const Platform = (() => {
     setTimeout(() => { try { w.focus(); w.print(); } catch (e) { /* uživatel vytiskne tlačítkem */ } }, 500);
     return true;
   }
-  return { isAndroid, name: isAndroid ? 'Android' : 'PC', http, loadState, saveState, saveFile, ping, printHtml };
+  /** aktualizace přímo v appce: Android = stáhnout APK a nabídnout instalaci, PC = server stáhne zip a restartuje se */
+  const canSelfUpdate = async () => isAndroid ? typeof window.AndroidBridge.updateApk === 'function' : !!((await ping()) || {}).selfUpdate;
+  function updateApk(url, sha256) {
+    return new Promise(res => { const id = String(++seq); cbs[id] = r => { let j = {}; try { j = JSON.parse(r.body || '{}'); } catch (e) { /* prázdné */ } res({ ok: r.ok, step: j.step || 'error', msg: j.msg || '' }); }; window.AndroidBridge.updateApk(id, url, sha256 || ''); });
+  }
+  async function updatePc() { const r = await fetch('/api/update', { method: 'POST' }); return r.json(); }
+  return { isAndroid, name: isAndroid ? 'Android' : 'PC', http, loadState, saveState, saveFile, ping, printHtml, canSelfUpdate, updateApk, updatePc };
 })();

@@ -2,11 +2,12 @@
 """Krypto sprava - lokalni server pro PC (jen standardni knihovna Pythonu).
 Obsluhuje web/ , uklada stav do data/state.json a predava HTTP dotazy na povolene API (Koios, Binance, CNB).
 """
-import json, os, sys, shutil, subprocess, tempfile, threading, time, webbrowser, urllib.request, urllib.error, ssl, socket, hmac
+import json, os, re, sys, io, hashlib, zipfile, shutil, subprocess, tempfile, threading, time, webbrowser, urllib.request, urllib.error, ssl, socket, hmac
 from http.server import ThreadingHTTPServer, SimpleHTTPRequestHandler
 from urllib.parse import urlparse
 
-VERSION = '0.4.14'
+VERSION = '0.4.15'
+REPO = 'michalnet17/krypto-sprava'
 PORT = int(os.environ.get('ADA_DANE_PORT', '8765'))
 BASE = os.path.dirname(os.path.abspath(__file__))
 WEB = os.path.join(BASE, 'web')
@@ -55,7 +56,7 @@ def fetch_curl(method, url, body, headers):
     fd, tmp = tempfile.mkstemp(prefix='adadane_')
     os.close(fd)
     try:
-        cmd = [exe, '-sS', '--max-time', '60', '-X', method, '-o', tmp, '-w', '%{http_code}']
+        cmd = [exe, '-sSL', '--max-time', '300', '-X', method, '-o', tmp, '-w', '%{http_code}']
         for k, v in headers.items():
             cmd += ['-H', '%s: %s' % (k, v)]
         if body is not None:
@@ -127,7 +128,7 @@ class H(SimpleHTTPRequestHandler):
             self.wfile.write(b)
             return
         if self.path == '/api/ping':
-            return self._json(200, {'ok': True, 'platform': 'pc', 'version': VERSION, 'ssl': SSL_SRC, 'python': sys.version.split()[0]})
+            return self._json(200, {'ok': True, 'platform': 'pc', 'version': VERSION, 'ssl': SSL_SRC, 'python': sys.version.split()[0], 'selfUpdate': True})
         if self.path == '/api/sync/info':
             return self._json(200, sync_info())
         if self.path == '/api/sync/inbox':
@@ -169,6 +170,15 @@ class H(SimpleHTTPRequestHandler):
             if code >= 400:
                 txt = txt[:2000]
             return self._json(200, {'ok': 200 <= code < 400, 'status': code, 'body': txt, 'via': via})
+        if self.path == '/api/update':
+            try:
+                r = self_update()
+            except Exception as e:
+                return self._json(200, {'ok': False, 'error': str(e)[:400]})
+            self._json(200, r)
+            if r.get('ok') and not r.get('same'):
+                restart_later()
+            return
         if self.path == '/api/sync/setup':
             req = json.loads(self._body().decode('utf-8') or '{}')
             return self._json(200, sync_setup(req))
@@ -392,9 +402,138 @@ def sync_setup(req):
     return sync_info()
 
 
-def main():
+# ---------------- aktualizace z GitHubu ----------------
+# Stahuje se jen z vydani repa REPO, otisk SHA-256 musi sedet s udajem GitHubu.
+# Prepisuje se jen web/, server.py, README.txt a NAVOD.pdf. data/, exporty/, python/ a spoustece (.bat/.sh/.command)
+# se nemeni (spousteci skript prave bezi a jeho prepsani za behu by ho rozbilo).
+UPDATE_FILES = {'server.py', 'README.txt', 'NAVOD.pdf'}
+_main = {'srv': None}
+
+
+def _vnum(v):
+    return tuple(int(x) for x in re.findall(r'\d+', str(v))[:4])
+
+
+def self_update():
+    plat = 'Windows' if os.name == 'nt' else ('Mac' if sys.platform == 'darwin' else 'Linux')
+    hdr = {'User-Agent': 'krypto-sprava/' + VERSION, 'Accept': 'application/vnd.github+json'}
+    code, raw, _, _ = fetch('GET', 'https://api.github.com/repos/%s/releases/latest' % REPO, None, hdr)
+    if code != 200:
+        raise RuntimeError('GitHub neodpovídá (HTTP %s)' % code)
+    rel = json.loads(raw.decode('utf-8'))
+    ver = str(rel.get('tag_name') or '').lstrip('vV')
+    if not re.fullmatch(r'\d+(\.\d+){1,3}', ver):
+        raise RuntimeError('neplatné číslo verze: ' + ver[:20])
+    if _vnum(ver) <= _vnum(VERSION):
+        return {'ok': True, 'same': True, 'version': VERSION}
+    name = 'Krypto-sprava-%s-%s.zip' % (ver, plat)
+    a = next((x for x in rel.get('assets') or [] if x.get('name') == name), None)
+    if not a:
+        raise RuntimeError('ve vydání chybí ' + name)
+    dig = str(a.get('digest') or '')
+    url = str(a.get('browser_download_url') or '')
+    if not dig.startswith('sha256:'):
+        raise RuntimeError('vydání nemá otisk SHA-256')
+    if not url.lower().startswith('https://github.com/%s/releases/download/' % REPO.lower()):
+        raise RuntimeError('neplatná adresa ke stažení')
+    code, data, _, _ = fetch('GET', url, None, {'User-Agent': 'krypto-sprava/' + VERSION, 'Accept': 'application/octet-stream'})
+    if code != 200:
+        raise RuntimeError('stažení selhalo (HTTP %s)' % code)
+    if hashlib.sha256(data).hexdigest() != dig[7:].lower():
+        raise RuntimeError('otisk SHA-256 staženého souboru nesedí – nic se nezměnilo')
+    z = zipfile.ZipFile(io.BytesIO(data))
+    pref, plan = 'Krypto-sprava/', []
+    for n in z.namelist():
+        if not n.startswith(pref) or n.endswith('/'):
+            continue
+        rel_ = n[len(pref):]
+        parts = rel_.split('/')
+        if any(p in ('', '.', '..') for p in parts) or '\\' in rel_ or ':' in rel_:
+            raise RuntimeError('podezřelá cesta v balíčku: ' + rel_[:80])
+        if parts[0] == 'web' or rel_ in UPDATE_FILES:
+            plan.append((n, rel_))
+    have = {r for _, r in plan}
+    if not {'server.py', 'web/index.html', 'web/core.js', 'web/app.js'} <= have:
+        raise RuntimeError('balíček je neúplný')
+    # nejdriv vse rozbalit vedle (.new), teprve pak prepnout – pri chybe zustane stara verze cela
+    staged = []
     try:
-        srv = ThreadingHTTPServer(('127.0.0.1', PORT), H)
+        for n, r in plan:
+            dst = os.path.join(BASE, *r.split('/'))
+            os.makedirs(os.path.dirname(dst), exist_ok=True)
+            with open(dst + '.new', 'wb') as f:
+                f.write(z.read(n))
+            staged.append(dst)
+    except Exception:
+        for d in staged:
+            try:
+                os.remove(d + '.new')
+            except OSError:
+                pass
+        raise
+    skipped = []
+    for d in staged:
+        try:
+            os.replace(d + '.new', d)
+        except OSError:
+            skipped.append(os.path.relpath(d, BASE))  # napr. otevrene PDF
+            try:
+                os.remove(d + '.new')
+            except OSError:
+                pass
+    return {'ok': True, 'version': ver, 'files': len(staged) - len(skipped), 'skipped': skipped}
+
+
+def restart_later():
+    """Spusti novy server (ten pocka, az se uvolni port) a tento ukonci."""
+    def go():
+        time.sleep(0.7)  # at odejde odpoved
+        _main['restarting'] = True  # main() po skonceni serve_forever pocka, nez se spusti nova verze
+        try:  # nejdriv uvolnit porty, aby je nova verze hned dostala
+            s = _sync['srv']
+            _sync['srv'] = None
+            if s is not None:
+                s.shutdown()
+                s.server_close()
+            m = _main['srv']
+            if m is not None:
+                m.shutdown()
+                m.server_close()
+        except Exception:
+            pass
+        env = dict(os.environ, KS_RESTART='1')
+        kw = {'cwd': BASE, 'env': env}
+        if os.name == 'nt':
+            kw['creationflags'] = subprocess.CREATE_NEW_CONSOLE
+        else:
+            kw['start_new_session'] = True
+        try:
+            subprocess.Popen([sys.executable, os.path.join(BASE, 'server.py')], **kw)
+            print('Aktualizovano - nova verze bezi v novem okne, toto okno se zavre.')
+            time.sleep(0.5)
+        except Exception as e:
+            print('Restart se nepovedl: %s - spust appku znovu rucne.' % e)
+            time.sleep(8)
+        os._exit(0)
+    threading.Thread(target=go, daemon=True).start()
+
+
+def _bind_main(restarted):
+    """Po aktualizaci ceka az 15 s, nez stara verze uvolni port."""
+    tries = 60 if restarted else 1
+    for i in range(tries):
+        try:
+            return ThreadingHTTPServer(('127.0.0.1', PORT), H)
+        except OSError:
+            if i == tries - 1:
+                raise
+            time.sleep(0.25)
+
+
+def main():
+    restarted = os.environ.pop('KS_RESTART', '') == '1'
+    try:
+        srv = _bind_main(restarted)
     except OSError:
         old = _old_server_version()
         if old and old != VERSION and _kill_old_server():
@@ -412,17 +551,21 @@ def main():
                 print('Port %d je obsazeny - appka asi uz bezi. Oteviram prohlizec.' % PORT)
             webbrowser.open('http://127.0.0.1:%d/' % PORT)
             return
+    _main['srv'] = srv
     url = 'http://127.0.0.1:%d/' % PORT
     if _sync_cfg().get('token'):
         sync_start()
     print('Krypto sprava bezi na ' + url)
     print('Data: ' + STATE)
     print('Okno nezaviraj, dokud appku pouzivas. Ukonceni: Ctrl+C nebo zavri okno.')
-    threading.Timer(0.8, lambda: webbrowser.open(url)).start()
+    if not restarted:  # po aktualizaci je stranka uz otevrena a sama se obnovi
+        threading.Timer(0.8, lambda: webbrowser.open(url)).start()
     try:
         srv.serve_forever()
     except KeyboardInterrupt:
         pass
+    if _main.get('restarting'):
+        time.sleep(30)  # restart_later() proces ukonci sam
 
 
 if __name__ == '__main__':

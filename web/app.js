@@ -264,7 +264,11 @@
       const r = await Platform.http('GET', `https://api.github.com/repos/${REPO}/releases/latest`, null, { 'Accept': 'application/vnd.github+json' });
       if (r.ok && r.status === 200) {
         const j = JSON.parse(r.body || '{}');
-        if (j.tag_name && !j.draft && !j.prerelease) Object.assign(u, { latest: String(j.tag_name).replace(/^v/i, ''), url: /^https:\/\/github\.com\//.test(j.html_url || '') ? j.html_url : `https://github.com/${REPO}/releases/latest`, notes: String(j.body || '').slice(0, 600), name: String(j.name || '') });
+        if (j.tag_name && !j.draft && !j.prerelease) {
+          Object.assign(u, { latest: String(j.tag_name).replace(/^v/i, ''), url: /^https:\/\/github\.com\//.test(j.html_url || '') ? j.html_url : `https://github.com/${REPO}/releases/latest`, notes: String(j.body || '').slice(0, 600), name: String(j.name || '') });
+          const apk = (j.assets || []).find(a => /\.apk$/i.test(a.name || '') && /^sha256:[0-9a-f]{64}$/i.test(a.digest || ''));
+          u.apk = apk ? { url: String(apk.browser_download_url || ''), digest: String(apk.digest) } : null;
+        }
       }
       const d = await Platform.http('GET', `https://raw.githubusercontent.com/${REPO}/main/donate.json`, null, {});
       if (d.ok && d.status === 200) { try { const j = JSON.parse(d.body || '{}'); const a = String(j.ada || '').trim(), b = String(j.btc || '').trim(); u.donate = C.bech32Valid(a, 'addr') ? a : null; u.donateBtc = /^bc1q/.test(b) && C.bech32Valid(b, 'bc') ? b : null; } catch (e) { /* ponech poslední */ } }
@@ -279,7 +283,48 @@
     bar.classList.toggle('hidden', !on); if (!on) return;
     const first = (u.notes || '').split(/\r?\n/).map(x => x.replace(/^[#*\-\s]+/, '').trim()).filter(Boolean).slice(0, 3);
     bar.innerHTML = `<b>Je dostupná nová verze ${esc(u.latest)}</b> (máš ${esc(C.VERSION)})${first.length ? ` – ${esc(first.join(' · '))}` : ''}
-      <a class="btn small" href="${esc(u.url)}" target="_blank" rel="noopener">Stáhnout</a> <button class="btn sec small" id="updLater">Později</button>`;
+      ${selfUpd ? `<button class="btn small" id="updInstall">${Platform.isAndroid ? 'Stáhnout a nainstalovat' : 'Aktualizovat teď'}</button> <a class="btn sec small" href="${esc(u.url)}" target="_blank" rel="noopener">Stránka vydání</a>`
+        : `<a class="btn small" href="${esc(u.url)}" target="_blank" rel="noopener">Stáhnout</a>`} <button class="btn sec small" id="updLater">Později</button>`;
+  }
+  let selfUpd = false, updBusy = false;
+  Platform.canSelfUpdate().then(v => { selfUpd = !!v; if (state) showUpdate(); }).catch(() => {});
+  window.__updProgress = pct => { if (updBusy) status(`Stahuji aktualizaci… ${pct} %`); };
+  window.__updEvent = (kind, msg) => {
+    updBusy = false;
+    if (kind === 'done') status('Aktualizace nainstalována.');
+    else if (kind === 'aborted') status('Instalace aktualizace zrušena.');
+    else status('Instalace aktualizace selhala: ' + msg, true);
+  };
+  async function selfUpdate() {
+    if (updBusy) return; updBusy = true;
+    try {
+      if (Platform.isAndroid) {
+        let u = state.update || {};
+        if (!u.apk) { await checkUpdate(true); u = state.update || {}; }
+        if (!u.apk || !u.apk.url) { updBusy = false; return status('Ve vydání jsem nenašel APK s otiskem – použij „Stránka vydání“.', true); }
+        status('Stahuji aktualizaci…');
+        const r = await Platform.updateApk(u.apk.url, u.apk.digest);
+        if (r.step === 'perm') { updBusy = false; return status('Povol v otevřeném nastavení „Instalovat neznámé aplikace“ pro Krypto správu, vrať se zpět a klikni znovu na „Stáhnout a nainstalovat“.', true); }
+        if (!r.ok) { updBusy = false; return status('Aktualizace selhala: ' + r.msg, true); }
+        status('Staženo a ověřeno – potvrď instalaci v okně Androidu.');   // dokončení ohlásí __updEvent
+        return;
+      }
+      const before = await Platform.ping();
+      status('Stahuji a instaluji aktualizaci… (může to trvat i minutu)');
+      const j = await Platform.updatePc();
+      if (!j.ok) { updBusy = false; return status('Aktualizace selhala: ' + (j.error || '?'), true); }
+      if (j.same) { updBusy = false; return status(`Máš aktuální verzi (${C.VERSION}).`); }
+      status(`Nainstalována verze ${j.version}${j.skipped && j.skipped.length ? ' (nepřepsáno: ' + j.skipped.join(', ') + ')' : ''} – restartuji appku…`);
+      let down = false; const t0 = Date.now();
+      while (Date.now() - t0 < 40000) {
+        await new Promise(r => setTimeout(r, 1000));
+        const p = await Platform.ping();
+        if (!p) { down = true; continue; }
+        if (down || (before && p.version !== before.version)) { location.reload(); return; }
+      }
+      updBusy = false;
+      status('Nová verze je nahraná, ale appka se sama nespustila – zavři její okno a spusť ji znovu.', true);
+    } catch (e) { updBusy = false; status('Aktualizace selhala: ' + e.message, true); }
   }
   /** tokeny na ADA peněženkách (bez NFT) s cenou z CoinGecko */
   function adaTokens() {
@@ -986,6 +1031,7 @@
     if (t.id === 'toggleLog') return $('#log').classList.toggle('hidden');
     if (t.id === 'reportBug') return openExternal(bugReportUrl());
     if (t.id === 'updNow') { await checkUpdate(true); return render(); }
+    if (t.id === 'updInstall') return selfUpdate();
     if (t.id === 'updLater') { (state.update = state.update || {}).dismissed = state.update.latest; await save(); return showUpdate(); }
     if (t.dataset && t.dataset.ignwallet) { const g = state.settings.ignoredWallets = state.settings.ignoredWallets || {}; g[t.dataset.ignwallet] = 1; await save(); return render(); }
     if (t.id === 'tokUnhide') { state.settings.hiddenTokens = {}; await save(); return render(); }

@@ -1,10 +1,14 @@
 package cz.adadane.app;
 
 import android.app.Activity;
+import android.app.PendingIntent;
 import android.content.ContentValues;
 import android.Manifest;
 import android.content.Intent;
+import android.content.pm.PackageInfo;
+import android.content.pm.PackageInstaller;
 import android.content.pm.PackageManager;
+import android.content.pm.Signature;
 import android.graphics.Color;
 import android.graphics.Insets;
 import android.net.Uri;
@@ -15,6 +19,7 @@ import android.print.PrintAttributes;
 import android.print.PrintDocumentAdapter;
 import android.print.PrintManager;
 import android.provider.MediaStore;
+import android.provider.Settings;
 import android.util.Base64;
 import android.view.View;
 import android.view.WindowInsets;
@@ -39,9 +44,11 @@ import java.net.HttpURLConnection;
 import java.net.URL;
 import java.nio.charset.Charset;
 import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
 import java.util.Arrays;
 import java.util.HashSet;
 import java.util.Iterator;
+import java.util.Locale;
 import java.util.Set;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -49,6 +56,9 @@ import java.util.concurrent.Executors;
 public class MainActivity extends Activity {
     private static final int REQ_FILE = 11;
     private static final int REQ_CAM = 12;
+    /** aktualizace: APK jen z vydání tohoto repa na GitHubu */
+    private static final String UPDATE_PREFIX = "https://github.com/michalnet17/krypto-sprava/releases/download/";
+    private static final String ACTION_INSTALL = "cz.adadane.app.INSTALL_STATUS";
     private PermissionRequest camReq; // čeká na povolení kamery (skenování QR z PC)
     private static final Set<String> ALLOWED = new HashSet<>(Arrays.asList(
             "api.koios.rest", "data-api.binance.vision", "api.binance.com", "www.cnb.cz", "api.coingecko.com", "mempool.space", "eth.blockscout.com", "api.mainnet-beta.solana.com", "blockstream.info", "api.github.com", "raw.githubusercontent.com", "lite-api.jup.ag"));
@@ -123,6 +133,177 @@ public class MainActivity extends Activity {
             }
         });
         web.loadUrl("file:///android_asset/web/index.html");
+        handleInstall(getIntent());
+    }
+
+    @Override
+    protected void onNewIntent(Intent it) {
+        super.onNewIntent(it);
+        handleInstall(it);
+    }
+
+    /** výsledek instalace aktualizace (PackageInstaller): potvrzení uživatelem / chyba */
+    @SuppressWarnings("deprecation")
+    private void handleInstall(Intent it) {
+        if (it == null || !ACTION_INSTALL.equals(it.getAction())) return;
+        int st = it.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE);
+        if (st == PackageInstaller.STATUS_PENDING_USER_ACTION) {
+            Intent c = it.getParcelableExtra(Intent.EXTRA_INTENT);
+            if (c != null) {
+                try { startActivity(c); } catch (Exception e) { updEvent("error", String.valueOf(e)); }
+            }
+        } else if (st == PackageInstaller.STATUS_SUCCESS) {
+            updEvent("done", "");
+        } else {
+            updEvent(st == PackageInstaller.STATUS_FAILURE_ABORTED ? "aborted" : "error", String.valueOf(it.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE)));
+        }
+    }
+
+    private void updEvent(String kind, String msg) {
+        if (web == null) return;
+        String js = "window.__updEvent&&window.__updEvent(" + JSONObject.quote(kind) + "," + JSONObject.quote(msg == null ? "" : msg) + ")";
+        web.post(() -> web.evaluateJavascript(js, null));
+    }
+
+    private static String hex(byte[] b) {
+        StringBuilder sb = new StringBuilder();
+        for (byte x : b) sb.append(String.format(Locale.ROOT, "%02x", x));
+        return sb.toString();
+    }
+
+    private static int sigFlags() {
+        return Build.VERSION.SDK_INT >= 28 ? PackageManager.GET_SIGNING_CERTIFICATES : PackageManager.GET_SIGNATURES;
+    }
+
+    /** SHA-256 otisky podpisových certifikátů balíčku */
+    @SuppressWarnings("deprecation")
+    private static Set<String> certs(PackageInfo pi) throws Exception {
+        Set<String> out = new HashSet<>();
+        Signature[] sigs = null;
+        if (Build.VERSION.SDK_INT >= 28 && pi.signingInfo != null) {
+            sigs = pi.signingInfo.hasMultipleSigners() ? pi.signingInfo.getApkContentsSigners() : pi.signingInfo.getSigningCertificateHistory();
+        }
+        if (sigs == null) sigs = pi.signatures;
+        if (sigs != null) for (Signature g : sigs) out.add(hex(MessageDigest.getInstance("SHA-256").digest(g.toByteArray())));
+        return out;
+    }
+
+    @SuppressWarnings("deprecation")
+    private static long vcode(PackageInfo pi) {
+        return Build.VERSION.SDK_INT >= 28 ? pi.getLongVersionCode() : pi.versionCode;
+    }
+
+    private void cbJson(String id, boolean ok, String step, String msg) {
+        try {
+            JSONObject o = new JSONObject();
+            o.put("step", step);
+            o.put("msg", msg == null ? "" : msg);
+            callback(id, ok, ok ? 200 : 0, o.toString());
+        } catch (Exception e) {
+            callback(id, false, 0, "{}");
+        }
+    }
+
+    /** stáhne APK, ověří SHA-256, balíček, verzi a podpis a předá ho systémové instalaci */
+    private void doUpdateApk(String id, String url, String sha256) {
+        HttpURLConnection c = null;
+        File f = null;
+        try {
+            if (url == null || !url.toLowerCase(Locale.ROOT).startsWith(UPDATE_PREFIX) || !url.toLowerCase(Locale.ROOT).endsWith(".apk")) {
+                cbJson(id, false, "error", "neplatná adresa ke stažení");
+                return;
+            }
+            String want = sha256 == null ? "" : sha256.toLowerCase(Locale.ROOT).replace("sha256:", "");
+            if (!want.matches("[0-9a-f]{64}")) {
+                cbJson(id, false, "error", "chybí otisk SHA-256 z GitHubu");
+                return;
+            }
+            if (!getPackageManager().canRequestPackageInstalls()) {
+                runOnUiThread(() -> {
+                    try { startActivity(new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:" + getPackageName()))); }
+                    catch (Exception ignored) { }
+                });
+                cbJson(id, false, "perm", "");
+                return;
+            }
+            File dir = new File(getCacheDir(), "update");
+            dir.mkdirs();
+            f = new File(dir, "update.apk");
+            c = (HttpURLConnection) new URL(url).openConnection();
+            c.setInstanceFollowRedirects(true);
+            c.setConnectTimeout(20000);
+            c.setReadTimeout(60000);
+            c.setRequestProperty("User-Agent", "krypto-sprava-android");
+            c.setRequestProperty("Accept", "application/octet-stream");
+            int code = c.getResponseCode();
+            if (code != 200) {
+                cbJson(id, false, "error", "stažení selhalo (HTTP " + code + ")");
+                return;
+            }
+            long len = c.getContentLengthLong(), got = 0;
+            int lastPct = -1;
+            MessageDigest md = MessageDigest.getInstance("SHA-256");
+            try (InputStream in = c.getInputStream(); FileOutputStream fo = new FileOutputStream(f)) {
+                byte[] buf = new byte[65536];
+                int n;
+                while ((n = in.read(buf)) > 0) {
+                    fo.write(buf, 0, n);
+                    md.update(buf, 0, n);
+                    got += n;
+                    if (got > 200L * 1024 * 1024) throw new Exception("soubor je příliš velký");
+                    int pct = len > 0 ? (int) (got * 100 / len) : -1;
+                    if (pct >= 0 && pct / 10 != lastPct / 10) {
+                        lastPct = pct;
+                        final String js = "window.__updProgress&&window.__updProgress(" + pct + ")";
+                        web.post(() -> web.evaluateJavascript(js, null));
+                    }
+                }
+            }
+            if (!hex(md.digest()).equals(want)) {
+                f.delete();
+                cbJson(id, false, "error", "otisk SHA-256 staženého souboru nesedí – nic se neinstaluje");
+                return;
+            }
+            PackageManager pm = getPackageManager();
+            PackageInfo arc = pm.getPackageArchiveInfo(f.getPath(), sigFlags());
+            PackageInfo me = pm.getPackageInfo(getPackageName(), sigFlags());
+            if (arc == null || !getPackageName().equals(arc.packageName)) {
+                f.delete();
+                cbJson(id, false, "error", "stažený soubor není Krypto správa");
+                return;
+            }
+            if (vcode(arc) <= vcode(me)) {
+                f.delete();
+                cbJson(id, false, "error", "stažená verze není novější než nainstalovaná");
+                return;
+            }
+            Set<String> a = certs(arc), b = certs(me);
+            if (!a.isEmpty() && !a.equals(b)) {
+                f.delete();
+                cbJson(id, false, "error", "podpis staženého APK nesedí s nainstalovanou appkou – neinstaluji");
+                return;
+            }
+            PackageInstaller pi = pm.getPackageInstaller();
+            PackageInstaller.SessionParams sp = new PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL);
+            sp.setAppPackageName(getPackageName());
+            int sid = pi.createSession(sp);
+            try (PackageInstaller.Session s = pi.openSession(sid)) {
+                try (InputStream in = new FileInputStream(f); OutputStream out = s.openWrite("base.apk", 0, f.length())) {
+                    byte[] buf = new byte[65536];
+                    int n;
+                    while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
+                    s.fsync(out);
+                }
+                Intent cb = new Intent(this, MainActivity.class).setAction(ACTION_INSTALL);
+                int fl = PendingIntent.FLAG_UPDATE_CURRENT | (Build.VERSION.SDK_INT >= 31 ? PendingIntent.FLAG_MUTABLE : 0);
+                s.commit(PendingIntent.getActivity(this, sid, cb, fl).getIntentSender());
+            }
+            cbJson(id, true, "install", "");
+        } catch (Exception e) {
+            cbJson(id, false, "error", String.valueOf(e));
+        } finally {
+            if (c != null) c.disconnect();
+        }
     }
 
     @Override
@@ -313,6 +494,12 @@ public class MainActivity extends Activity {
             } catch (Exception e) {
                 return "CHYBA: " + e.getMessage();
             }
+        }
+
+        /** aktualizace appky z GitHub vydání (ověření SHA-256 a podpisu, instalaci potvrdí uživatel) */
+        @JavascriptInterface
+        public void updateApk(final String id, final String url, final String sha256) {
+            pool.submit(() -> doUpdateApk(id, url, sha256));
         }
 
         /** PDF zpráva: vykreslí HTML do skrytého WebView a otevře systémový tisk (volba „Uložit jako PDF“). */
