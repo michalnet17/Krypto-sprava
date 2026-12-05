@@ -200,7 +200,7 @@
       <div class="card kpi"><h3>Drženo kratší dobu</h3><div class="v warn">${N(s.youngAda)} ${SY}</div><div class="s">${MA(s.youngAda)} · průměrná doba držení všeho ${N(s.avgHeldDays / 365.25, 1)} roku</div></div>
       ${(() => { const g = sinceStart(SYM); if (!g || g.gain == null || (g.inv < 0.5 && g.proceeds < 0.5 && !g.value)) return '';
         return `<div class="card kpi"><h3>Zisk od začátku</h3><div class="v ${CLS(g.gain)}">${g.pct != null ? PCT(g.pct) : SG(g.gain, MK)}</div>
-          <div class="s">${g.pct != null ? SG(g.gain, MK) + ' · ' : ''}vloženo ${MK(g.inv)}</div><div class="s">dnes ${MK(g.value)}${g.proceeds > 0.5 ? ' + prodeje ' + MK(g.proceeds) : ''}${rewTot.n ? ' · staking zdarma' : ''}</div>${g.invEst > 0.5 ? `<div class="s mut">z vloženého ${MK(g.invEst)} odhad – příchozí bez doloženého nákupu (cena v den příchodu)</div>` : ''}${g.noPrice ? `<div class="s warn">${g.noPrice}× nákup bez ceny – dej Aktualizovat</div>` : ''}${g.pct == null ? '<div class="s mut">bez nákupů – % nejde spočítat</div>' : ''}</div>`; })()}
+          <div class="s">${g.pct != null ? SG(g.gain, MK) + (netTxt(g) ? ' · ' : '') : ''}${netTxt(g)}</div><div class="s" title="${esc(sinceTip(g))}">nákupy ${MK(g.buys)}${g.proceeds > 0.5 ? ' − prodeje ' + MK(g.proceeds) : ''} · dnes ${MK(g.value)}${rewTot.n ? ' · staking zdarma' : ''}</div>${estTxt(g) ? `<div class="s mut">${estTxt(g)} (cena v den příchodu, do vkladu se nepočítá)</div>` : ''}${g.noPrice ? `<div class="s warn">${g.noPrice}× nákup bez ceny – dej Aktualizovat</div>` : ''}${g.pct == null && g.buys < 0.5 ? '<div class="s mut">bez nákupů – % nejde spočítat</div>' : ''}</div>`; })()}
       ${rewTot.n ? '' : '<!--'}<div class="card kpi"><h3>Staking celkem</h3><div class="v">${N(rewTot.ada)} ${SY}</div><div class="s">${rewTot.n} odměn · ${CUR() === 'USD' ? U(rewTot.usd) : CUR() === 'EUR' ? E(rewTot.eur) : K(rewTot.czk)} (v den připsání)</div></div>${rewTot.n ? '' : '-->'}
     </div>`;
     h += `<div class="card"><h3>Rok ${s.year}: kolik můžeš prodat bez daně</h3>
@@ -684,19 +684,24 @@
     const pC = s.priceCzk != null ? s.priceCzk : (s.priceUsd != null && s.usdCzk ? s.priceUsd * s.usdCzk : null);
     const value = pC != null ? holdings(sym, s) * pC : null;
     const gain = value != null ? value + proceeds - inv : null;
-    return { inv, invFiat, invEst, invFiatEst, proceeds, value, gain, pct: inv > 0.5 && gain != null ? gain / inv * 100 : null, noPrice };
+    const buys = inv - invEst, net = buys - proceeds;   // čistý vklad: kolik peněz v minci skutečně je (příchozí bez nákupu se nepočítají)
+    return { inv, invFiat, invEst, invFiatEst, buys, net, proceeds, value, gain, pct: net > 0.5 && gain != null ? gain / net * 100 : null, noPrice };
   }
   const MK = czk => { if (czk == null || !isFinite(czk)) return '–'; const r = RATES(); return CUR() === 'USD' && r.usd ? U(czk / r.usd) : CUR() === 'EUR' && r.eur ? E(czk / r.eur) : K(czk); };
   const SG = (x, f) => x == null || !isFinite(x) ? '–' : (x > 0 ? '+' : x < 0 ? '−' : '') + f(Math.abs(x));
   const PCT = x => SG(x, v => C.fmtN(v, v >= 100 ? 0 : 1) + ' %');
   const CLS = x => x == null ? '' : x > 0 ? 'ok' : x < 0 ? 'bad' : '';
+  /** „čistý vklad X“ / „vybráno o X víc, než vloženo“ */
+  const netTxt = g => g.net > 0.5 ? `čistý vklad ${MK(g.net)}` : g.net < -0.5 ? `vybráno o ${MK(-g.net)} víc, než vloženo` : '';
+  const estTxt = g => g.invEst > 0.5 ? `příchozí bez nákupu ${MK(g.invEst)}` : '';
+  const sinceTip = g => `nákupy ${MK(g.buys)} − prodeje ${MK(g.proceeds)} = čistý vklad ${MK(g.net)}${g.invEst > 0.5 ? ` · příchozí bez doloženého nákupu ${MK(g.invEst)} (cena v den příchodu, do vkladu se nepočítá, ve výpočtu zisku ano)` : ''} · dnes ${MK(g.value)}`;
   function sinceCell(g) {
     if (!g || g.gain == null) return '<span class="mut">–</span>';
-    const tip = `vloženo ${MK(g.inv)}${g.invEst > 0.5 ? ` (z toho ${MK(g.invEst)} odhad – příchozí bez doloženého nákupu, v ceně v den příchodu)` : ''} · prodeje ${MK(g.proceeds)} · dnes ${MK(g.value)}`;
-    const invLine = g.inv > 0.5 ? `<br><span class="small mut">vloženo ${MK(g.inv)}</span>${g.invEst > 0.5 ? `<br><span class="small mut">z toho odhad ${MK(g.invEst)}</span>` : ''}` : '';
+    const tip = sinceTip(g);
+    const invLine = (netTxt(g) ? `<br><span class="small mut">${netTxt(g)}</span>` : '') + (estTxt(g) ? `<br><span class="small mut">${estTxt(g)}</span>` : '');
     return g.pct != null
       ? `<span title="${esc(tip)}"><b class="${CLS(g.gain)}">${PCT(g.pct)}</b><br><span class="small ${CLS(g.gain)}">${SG(g.gain, MK)}</span>${invLine}</span>`
-      : `<span title="${esc(tip)}"><span class="${CLS(g.gain)}">${SG(g.gain, MK)}</span><br><span class="small mut">bez nákupů</span></span>`;
+      : `<span title="${esc(tip)}"><span class="${CLS(g.gain)}">${SG(g.gain, MK)}</span>${invLine || '<br><span class="small mut">bez nákupů</span>'}</span>`;
   }
 
   function holdings(sym, s) {
@@ -726,8 +731,8 @@
         <td class="n">${C.fmtN(t.qty, t.dp)}</td><td class="n">${t.usd != null ? PU(t.usd) : '<span class="mut">–</span>'}</td><td class="n">${t.val != null ? `<b>${MU(t.val)}</b>` : '<span class="mut">–</span>'}</td><td class="n"><span class="mut">–</span></td>
         <td class="n ok">${t.old != null ? C.fmtN(t.old, t.dp) : '<span class="mut">–</span>'}</td><td class="n warn">${t.young != null ? C.fmtN(t.young, t.dp) : '<span class="mut">–</span>'}</td>
         <td><button class="btn sec small" data-tokhide="${esc(t.id)}">${t.manual ? 'zobrazit' : 'skrýt'}</button></td></tr>`).join('')}`;
-    const tg = rows.reduce((a, x) => { const g = x.g; if (g && g.gain != null) { a.gain += g.gain; a.inv += g.invFiat; a.est += g.invFiatEst; a.n++; } return a; }, { gain: 0, inv: 0, est: 0, n: 0 });
-    const tgPct = tg.inv > 0.5 ? tg.gain / tg.inv * 100 : null;
+    const tg = rows.reduce((a, x) => { const g = x.g; if (g && g.gain != null) { a.gain += g.gain; a.net += g.net; a.invEst += g.invEst; a.n++; } return a; }, { gain: 0, net: 0, invEst: 0, n: 0 });
+    const tgPct = tg.net > 0.5 ? tg.gain / tg.net * 100 : null;
     const cy = new Date().getFullYear();
     const manual = +((state.settings.otherCryptoIncome || {})[cy] || 0);
     const used = rows.reduce((a, x) => a + x.ownIncome, 0) + manual;
@@ -741,22 +746,22 @@
     const mList = `<div class="mlist show-m">
       ${rows.map(x => `<div class="mcoin"><div class="mc-h"><span><b>${esc(x.sym)}</b> <span class="small mut">${esc(x.c.name || '')}</span></span><b>${MU(x.val)}</b></div>
         <div class="mc-r small"><span>${C.fmtN(x.qty, x.c.dp || 4)} · ${PU(x.s.priceUsd)}</span>${gainLine(x.g)}</div>
-        <div class="mc-r small"><span><span class="ok">&gt;3 r ${C.fmtN(x.s.oldAda, x.c.dp || 4)}</span> · <span class="warn">≤3 r ${C.fmtN(x.s.youngAda, x.c.dp || 4)}</span></span>${x.g && x.g.inv > 0.5 ? `<span class="mut">vloženo ${MK(x.g.inv)}</span>` : ''}</div>
-        ${x.g && x.g.invEst > 0.5 ? `<div class="mc-r small mut"><span></span><span>z toho odhad ${MK(x.g.invEst)}</span></div>` : ''}
+        <div class="mc-r small"><span><span class="ok">&gt;3 r ${C.fmtN(x.s.oldAda, x.c.dp || 4)}</span> · <span class="warn">≤3 r ${C.fmtN(x.s.youngAda, x.c.dp || 4)}</span></span>${x.g && netTxt(x.g) ? `<span class="mut">${netTxt(x.g)}</span>` : ''}</div>
+        ${x.g && estTxt(x.g) ? `<div class="mc-r small mut"><span></span><span>${estTxt(x.g)}</span></div>` : ''}
         <button class="btn sec small mc-open" data-coin="${esc(x.sym)}">otevřít ${esc(x.sym)}</button></div>`).join('')}
       ${!allToks.length && !tSt.length ? '' : `<div class="mcoin"><div class="mc-h"><b>Tokeny na sítích</b><button class="btn sec small" id="tokShowAll2">${showAll ? 'schovat skryté' : `skryté (${nHid})`}</button></div>
         ${tSt.map(x => `<div class="small warn">${esc(x)}</div>`).join('')}
         ${toks.map(t => `<div class="mc-r small${t.hidden ? ' tokhid' : ''}"><span><b>${esc(t.sym)}</b> <span class="pill">${t.net}</span> ${C.fmtN(t.qty, t.dp)}</span><span>${t.val != null ? `<b>${MU(t.val)}</b>` : '<span class="mut">–</span>'} <button class="btn sec small" data-tokhide="${esc(t.id)}">${t.manual ? 'zobrazit' : 'skrýt'}</button></span></div>`).join('')}</div>`}
       <div class="mcoin mtot"><div class="mc-h"><b>Celkem</b><b>${MU(totUsd)}</b></div>
         ${tg.n ? `<div class="mc-r small"><span>od začátku</span>${gainLine({ gain: tg.gain, pct: tgPct })}</div>` : ''}
-        ${tg.inv > 0.5 ? `<div class="mc-r small"><span>vloženo</span><b>${MK(tg.inv)}</b></div>${tg.est > 0.5 ? `<div class="mc-r small mut"><span></span><span>z toho odhad ${MK(tg.est)}</span></div>` : ''}` : ''}
+        ${tg.n && netTxt(tg) ? `<div class="mc-r small"><span>${tg.net > 0.5 ? 'čistý vklad' : 'vybráno víc, než vloženo'}</span><b>${MK(Math.abs(tg.net))}</b></div>` : ''}${tg.n && estTxt(tg) ? `<div class="mc-r small mut"><span></span><span>${estTxt(tg)}</span></div>` : ''}
         ${tokUsd ? `<div class="mc-r small mut"><span>vč. tokenů</span><span>${MU(tokUsd)}</span></div>` : ''}</div></div>`;
     return `<div class="card"><h3>Všechny mince – portfolio</h3>${mList}<div class="tw hide-m"><table><tr><th>Mince</th><th class="n">Množství</th><th class="n">Cena</th><th class="n">Hodnota</th><th class="n">Od začátku</th><th class="n">> 3 roky</th><th class="n">≤ 3 roky</th><th></th></tr>
       ${rows.map(x => `<tr><td><b>${esc(x.sym)}</b> <span class="small mut">${esc(x.c.name || '')}</span></td><td class="n">${C.fmtN(x.qty, x.c.dp || 4)}</td><td class="n">${PU(x.s.priceUsd)}</td><td class="n"><b>${MU(x.val)}</b></td><td class="n">${sinceCell(x.g)}</td>
         <td class="n ok">${C.fmtN(x.s.oldAda, x.c.dp || 4)}</td><td class="n warn">${C.fmtN(x.s.youngAda, x.c.dp || 4)}</td><td><button class="btn sec small" data-coin="${esc(x.sym)}">otevřít</button></td></tr>`).join('')}
       ${tokRows}
-      <tr><td><b>Celkem</b>${tokUsd ? ` <span class="small mut">vč. tokenů ${MU(tokUsd)}</span>` : ''}</td><td></td><td></td><td class="n"><b>${MU(totUsd)}</b></td><td class="n">${tg.n ? `<b class="${CLS(tg.gain)}">${tgPct != null ? PCT(tgPct) : ''}</b><br><span class="small ${CLS(tg.gain)}">${SG(tg.gain, MK)}</span>${tg.inv > 0.5 ? `<br><b class="small">vloženo ${MK(tg.inv)}</b>${tg.est > 0.5 ? `<br><span class="small mut">z toho odhad ${MK(tg.est)}</span>` : ''}` : ''}` : ''}</td><td></td><td></td><td></td></tr></table></div>
-      <p class="small mut">Od začátku = dnešní hodnota + peníze z prodejů − vše, co jsi do mince vložil (nákupy vč. poplatků). Odměny ze stakingu jsou čistý zisk. Příchozí bez doloženého nákupu se počítají v ceně v den příchodu („odhad“). Vloženo celkem = jen peníze z Kč/EUR/USD a stablecoinů – směny mezi mincemi se nepočítají dvakrát, proto se může lišit od součtu řádků.</p>
+      <tr><td><b>Celkem</b>${tokUsd ? ` <span class="small mut">vč. tokenů ${MU(tokUsd)}</span>` : ''}</td><td></td><td></td><td class="n"><b>${MU(totUsd)}</b></td><td class="n">${tg.n ? `<b class="${CLS(tg.gain)}">${tgPct != null ? PCT(tgPct) : ''}</b><br><span class="small ${CLS(tg.gain)}">${SG(tg.gain, MK)}</span>${netTxt(tg) ? `<br><b class="small">${netTxt(tg)}</b>` : ''}${estTxt(tg) ? `<br><span class="small mut">${estTxt(tg)}</span>` : ''}` : ''}</td><td></td><td></td><td></td></tr></table></div>
+      <p class="small mut">Čistý vklad = nákupy (vč. poplatků) − peníze z prodejů, tedy kolik peněz v minci opravdu máš; když jsi prodal a znovu koupil, nepočítá se to dvakrát. Zisk = dnešní hodnota + prodeje − nákupy − příchozí bez doloženého nákupu (převody z jiných peněženek, ADA přišlé s tokeny…), ty jsou oceněné v den příchodu a do vkladu se nepočítají. % = zisk z čistého vkladu. Odměny ze stakingu jsou čistý zisk.</p>
       <p class="small mut">Množství = blockchain + zůstatky na burzách. Sloupce 3 roky jsou z evidence (loty) – pokud se liší od množství, otevři minci a dořeš upozornění. Mince bez dat se nezobrazují.</p>
       ${allToks.length ? `<p class="small mut">Tokeny: ADA z peněženky (časový test podle data nabytí), ETH (ERC-20) a SOL (SPL) zatím jen zůstatek a cena – daně u nich zatím appka nepočítá. Skryté tokeny se nezapočítávají do celkové hodnoty. Ceny: CoinGecko, Blockscout, Jupiter.</p>` : ''}</div>
       ${chartsCard(rows.map(x => x.sym), allToks.filter(t => !t.hidden))}
