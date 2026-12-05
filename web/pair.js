@@ -1,6 +1,7 @@
 /* Synchronizace nastavení PC ↔ mobil přes domácí Wi-Fi.
-   Přenáší se jen to, co zadal uživatel (adresy, xpub, exporty z burz, ruční úpravy, nastavení) –
-   data z blockchainu si každé zařízení stahuje samo. Obsah je šifrovaný AES-GCM klíčem z QR kódu;
+   Oběma směry se přenáší to, co zadal uživatel (adresy, xpub, exporty z burz, ruční úpravy, nastavení).
+   PC navíc posílá mobilu stažená data (blockchain, ceny, tokeny) – mobil je převezme, když jsou novější
+   než jeho vlastní a patří ke stejnému nastavení; mimo domov si je stahuje sám. Obsah je šifrovaný AES-GCM klíčem z QR kódu;
    server na PC ho jen předává a klíč nezná (dostane jen odvozený přístupový token). */
 const Pair = (() => {
   const enc = new TextEncoder(), dec = new TextDecoder();
@@ -29,6 +30,26 @@ const Pair = (() => {
       if (!empty) coins[sym] = { settings: s, overrides: o };
     }
     return { settings, imports: st.imports || [], overrides: st.overrides || {}, coins };
+  }
+  /* stažená data (blockchain, ceny, tokeny) – posílá jen PC mobilu, aby je mobil nemusel stahovat sám */
+  const DATA_KEYS = ['prices', 'chain', 'tokenMeta', 'tokenPrices', 'outDest', 'cgMap', 'discoveredNet', 'discoverDone', 'lastSync'];
+  function dataAt(st) {
+    let t = +st.lastSync || 0;
+    for (const cd of Object.values(st.coinData || {})) if (cd && +cd.lastSync > t) t = +cd.lastSync;
+    return t;
+  }
+  function dataOf(st) {
+    const top = {}; for (const k of DATA_KEYS) if (st[k] !== undefined) top[k] = st[k];
+    const coins = {}; for (const [sym, cd] of Object.entries(st.coinData || {})) if (cd && (cd.chain || cd.lastSync)) coins[sym] = { chain: cd.chain || null, lastSync: cd.lastSync || null };
+    return { at: dataAt(st), top, coins };
+  }
+  function applyData(st, d) {
+    for (const k of DATA_KEYS) if (k in d.top) st[k] = d.top[k];
+    st.coinData = st.coinData || {};
+    for (const [sym, c] of Object.entries(d.coins || {})) {
+      const cd = st.coinData[sym] = st.coinData[sym] || { settings: { sources: [] }, overrides: {} };
+      cd.chain = c.chain; cd.lastSync = c.lastSync;
+    }
   }
   async function hashCfg(cfg) { return hex(await sha(enc.encode(stable(cfg)))).slice(0, 32); }
   /** převzetí nastavení z druhého zařízení (data z blockchainu zůstávají, při další aktualizaci se doplní) */
@@ -98,7 +119,7 @@ const Pair = (() => {
   /* ======================= kontext appky ======================= */
   function create(ctx) {
     // ctx: { state(), persist(), refresh(), status(t,bad), log(t), isBusy(), isAndroid, http(method,url,body,headers) }
-    let pubBusy = false, pubAgain = false, pollT = null, lastPubHash = null;
+    let pubBusy = false, pubAgain = false, pollT = null, lastPubHash = null, dataBusy = false, lastDataKey = null;
     const P = () => ctx.state().pair || null;
 
     /** volá se po každém uložení: pozná změnu nastavení a na PC připraví šifrovanou kopii pro mobil */
@@ -106,7 +127,21 @@ const Pair = (() => {
       const st = ctx.state(); if (!st.pair) return;
       const h = await hashCfg(cfgOf(st));
       if (st.pair.hash !== h) { st.pair.hash = h; st.pair.modAt = Date.now(); await ctx.persist(); }
-      if (st.pair.role === 'pc') publish();
+      if (st.pair.role === 'pc') { publish(); publishData(); }
+    }
+    /** PC: po každé aktualizaci dat připraví šifrovanou kopii stažených dat pro mobil */
+    async function publishData(force) {
+      const st = ctx.state(), p = st.pair; if (!p || p.role !== 'pc' || dataBusy) return;
+      const key = dataAt(st) + ':' + p.hash;
+      if (!force && key === lastDataKey) return;
+      if (!dataAt(st)) return;
+      dataBusy = true;
+      try {
+        const blob = await seal(p.k, { v: 1, from: 'pc', hash: p.hash, data: dataOf(st) });
+        const r = await fetch('/api/sync/data', { method: 'POST', body: blob });
+        if (r.ok) lastDataKey = key;
+      } catch (e) { ctx.log('Synchronizace dat: ' + e.message); }
+      finally { dataBusy = false; }
     }
     async function publish(force) {
       if (pubBusy) { pubAgain = true; return; }
@@ -128,7 +163,7 @@ const Pair = (() => {
       const info = await (await fetch('/api/sync/setup', { method: 'POST', body: JSON.stringify({ token }) })).json();
       if (!info.running) throw new Error('Nepodařilo se otevřít port pro mobil' + (info.error ? ': ' + info.error : '') + '. Restartuj appku (START-PC).');
       st.pair = { role: 'pc', k, at: Date.now(), hash: await hashCfg(cfgOf(st)), modAt: Date.now() };
-      await ctx.persist(); lastPubHash = null; await publish(true); pcPoll(true);
+      await ctx.persist(); lastPubHash = null; lastDataKey = null; await publish(true); await publishData(true); pcPoll(true);
       return info;
     }
     async function pcDisable() {
@@ -154,7 +189,7 @@ const Pair = (() => {
           } else ctx.log('Synchronizace: změny z mobilu jsou starší než změny na PC – ponechávám PC.');
         }
         await fetch('/api/sync/inbox/clear', { method: 'POST' });
-        lastPubHash = null; publish();
+        lastPubHash = null; publish(); publishData();
       } catch (e) { ctx.log('Synchronizace: ' + e.message); await fetch('/api/sync/inbox/clear', { method: 'POST' }); }
     }
     function pcPoll(on) {
@@ -209,10 +244,23 @@ const Pair = (() => {
           await req('POST', '/sync/push', blob); p.base = L;
         } else p.base = L;
         p.lastAt = Date.now(); p.lastAct = act;
+        // data z PC sedí jen k nastavení, které má PC – po odeslání změn z mobilu je nepřebírat (PC je teprve stáhne)
+        let dataMsg = '';
+        if (act !== 'push') {
+          try {
+            const dj = await req('GET', '/sync/data');
+            if (dj.blob) {
+              const dm = await open(p.k, dj.blob), d = dm.data || {};
+              if (dm.hash !== R) dataMsg = ' Data z PC jsou k jinému nastavení – na PC dej Aktualizovat.';
+              else if ((d.at || 0) > dataAt(st)) { applyData(st, d); p.dataAt = d.at; dataMsg = ' Převzata i data z PC (stav k ' + new Date(d.at).toLocaleString('cs-CZ') + ').'; }
+              else if (opt.manual) dataMsg = ' Data v mobilu jsou stejně nová nebo novější než na PC.';
+            } else if (opt.manual) dataMsg = ' PC zatím nemá stažená data – na PC dej Aktualizovat.';
+          } catch (e) { dataMsg = ' Data z PC se nepodařilo převzít: ' + e.message; }
+        }
         await ctx.persist(); ctx.refresh();
         const msg = { same: 'Nastavení je stejné jako na PC.', pull: 'Nastavení převzato z PC.', push: 'Změny z mobilu odeslány do PC.' }[act];
-        if (opt.manual || act !== 'same') ctx.status('Synchronizace: ' + msg);
-        return { ok: true, act };
+        if (opt.manual || act !== 'same' || /Převzata/.test(dataMsg)) ctx.status('Synchronizace: ' + msg + dataMsg);
+        return { ok: true, act, data: /Převzata/.test(dataMsg) };
       } catch (e) {
         if (opt.manual) ctx.status('Synchronizace: ' + e.message, true); else ctx.log('Synchronizace: ' + e.message);
         return { ok: false, offline: !!e.offline };
@@ -243,7 +291,7 @@ const Pair = (() => {
     }
     function stopScan() { if (scanStop) scanStop(); }
 
-    return { onSaved, publish, pcEnable, pcDisable, pcInfo, pcPoll, pcCheckInbox, phonePair, phoneUnpair, phoneSync, scan, stopScan, P };
+    return { onSaved, publish, publishData, pcEnable, pcDisable, pcInfo, pcPoll, pcCheckInbox, phonePair, phoneUnpair, phoneSync, scan, stopScan, P };
   }
 
   return { create, cfgOf, applyCfg, hashCfg, stable, seal, open, code, parseCode, qrSvg, newSecret, keys };

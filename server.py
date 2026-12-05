@@ -6,7 +6,7 @@ import json, os, re, sys, io, hashlib, zipfile, shutil, subprocess, tempfile, th
 from http.server import ThreadingHTTPServer, SimpleHTTPRequestHandler
 from urllib.parse import urlparse
 
-VERSION = '0.4.17'
+VERSION = '0.4.18'
 REPO = 'michalnet17/krypto-sprava'
 PORT = int(os.environ.get('ADA_DANE_PORT', '8765'))
 BASE = os.path.dirname(os.path.abspath(__file__))
@@ -16,6 +16,7 @@ STATE = os.path.join(DATA, 'state.json')
 SYNC_CFG = os.path.join(DATA, 'sync.json')        # token pro mobil (jen otisk tajneho klice - data jsou sifrovana v appce)
 SYNC_OUT = os.path.join(DATA, 'sync_outbox.json')  # sifrovane nastaveni z PC pro mobil
 SYNC_IN = os.path.join(DATA, 'sync_inbox.json')    # sifrovane nastaveni z mobilu pro PC
+SYNC_DATA = os.path.join(DATA, 'sync_data.json')   # sifrovana stazena data (blockchain, ceny) z PC pro mobil
 SYNC_PORT = int(os.environ.get('ADA_DANE_SYNC_PORT', str(PORT + 1)))
 SYNC_MAX = 50 * 1024 * 1024
 ALLOWED = {'api.koios.rest', 'data-api.binance.vision', 'api.binance.com', 'www.cnb.cz', 'api.coingecko.com', 'mempool.space', 'eth.blockscout.com', 'api.mainnet-beta.solana.com', 'blockstream.info', 'api.github.com', 'raw.githubusercontent.com', 'lite-api.jup.ag'}
@@ -188,6 +189,12 @@ class H(SimpleHTTPRequestHandler):
                 return self._json(413, {'ok': False})
             _write(SYNC_OUT, data)
             return self._json(200, {'ok': True})
+        if self.path == '/api/sync/data':
+            data = self._body()
+            if len(data) > SYNC_MAX:
+                return self._json(413, {'ok': False})
+            _write(SYNC_DATA, data)
+            return self._json(200, {'ok': True})
         if self.path == '/api/sync/inbox/clear':
             try:
                 os.remove(SYNC_IN)
@@ -346,6 +353,10 @@ class SyncH(SimpleHTTPRequestHandler):
             if not self._auth():
                 return
             return self._json(200, {'ok': True, 'app': 'krypto-sprava', 'version': VERSION, 'blob': _read(SYNC_OUT)})
+        if self.path == '/sync/data':
+            if not self._auth():
+                return
+            return self._json(200, {'ok': True, 'blob': _read(SYNC_DATA)})
         self._json(404, {'ok': False})
 
     def do_POST(self):
@@ -393,7 +404,7 @@ def sync_setup(req):
         _write(SYNC_CFG, json.dumps({'token': tok}).encode('utf-8'))
         sync_start()
     else:
-        for p in (SYNC_CFG, SYNC_OUT, SYNC_IN):
+        for p in (SYNC_CFG, SYNC_OUT, SYNC_IN, SYNC_DATA):
             try:
                 os.remove(p)
             except OSError:

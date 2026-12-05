@@ -840,7 +840,7 @@
     const p = state.pair;
     if (!Platform.isAndroid) {
       if (!p) return `<div class="card"><h3>Synchronizace s mobilem</h3>
-        <p class="small">Mobil s appkou si přes <b>domácí Wi-Fi</b> převezme a průběžně vyměňuje nastavení s PC – adresy, xpub, exporty z burz a ruční úpravy. Data z blockchainu si mobil stahuje sám, takže funguje i mimo domov; synchronizovat je potřeba jen změny. Nic nejde přes cizí server, přenos je šifrovaný.</p>
+        <p class="small">Mobil s appkou si přes <b>domácí Wi-Fi</b> převezme a průběžně vyměňuje nastavení s PC – adresy, xpub, exporty z burz a ruční úpravy. Doma převezme i data stažená na PC (blockchain, ceny), takže ukazuje totéž co PC; mimo domov si je stahuje sám. Nic nejde přes cizí server, přenos je šifrovaný.</p>
         <button class="btn" id="pairOn">Zapnout a spárovat mobil</button></div>`;
       return `<div class="card"><h3>Synchronizace s mobilem</h3>
         <div class="pairbox"><div id="pairQr" class="pairqr"><span class="small mut">načítám…</span></div>
@@ -865,7 +865,7 @@
         : `<div class="row2"><button class="btn" id="pairScan">Naskenovat QR z PC</button></div>`}
       <details class="small"><summary>Nebo vlož párovací kód</summary><textarea id="pairCodeIn" rows="3" style="width:100%" placeholder="KS1:…"></textarea><button class="btn sec small" id="pairGo">Spárovat</button></details></div>`;
     return `<div class="card"><h3>Synchronizace s PC</h3>
-      <p class="small">Spárováno s PC (${esc((p.lastHost || p.hosts[0]) + ':' + p.port)}). Synchronizuje se při otevření appky, když jsi na stejné Wi-Fi jako PC; mimo domov appka normálně funguje dál.</p>
+      <p class="small">Spárováno s PC (${esc((p.lastHost || p.hosts[0]) + ':' + p.port)}). Synchronizuje se při otevření appky, když jsi na stejné Wi-Fi jako PC – převezme nastavení i data stažená na PC (PC appka musí běžet). Mimo domov si data stahuje sám.</p>
       <p class="small mut">${p.lastAt ? 'Naposledy ' + new Date(p.lastAt).toLocaleString('cs-CZ') + ' · ' + ({ same: 'beze změn', pull: 'převzato z PC', push: 'odesláno do PC' }[p.lastAct] || '') : 'Zatím nesynchronizováno.'}</p>
       <div class="row2"><button class="btn" id="pairSync">Synchronizovat teď</button> <button class="btn bad small" id="pairUnpair">Zrušit spárování</button></div></div>`;
   }
@@ -1150,7 +1150,7 @@
     const SERVER_MIN = '0.4.6';
     if (pg && pg.version !== null && vnum(pg.version) < vnum(SERVER_MIN)) status(`Běží stará verze serveru (${pg.version || 'starší'}), potřeba je ${SERVER_MIN}+. Zavři všechna okna konzole Krypto správa a spusť START-PC.bat znovu.`, true);
     checkUpdate(false);
-    if (state.pair && state.pair.role === 'pc') { PR.pcPoll(true); PR.publish(true); PR.pcCheckInbox(); }
+    if (state.pair && state.pair.role === 'pc') { PR.pcPoll(true); PR.publish(true); PR.publishData(true); PR.pcCheckInbox(); }
     if (!Platform.isAndroid) setInterval(() => { if (state.pair && tab === 'nastaveni' && $('#pairStat')) fillPair(); }, 5000);
     if (state.pair && state.pair.role === 'phone') await PR.phoneSync({ auto: true });
     // automatická aktualizace, pokud jsou data starší než 12 h
