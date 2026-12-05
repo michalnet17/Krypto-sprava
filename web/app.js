@@ -616,19 +616,20 @@
   function sinceStart(sym) {
     const r = ALL.R[sym]; if (!r) return null;
     const s = r.summary;
-    let inv = 0, invFiat = 0, invEst = 0, noPrice = 0;
+    let inv = 0, invFiat = 0, invEst = 0, invFiatEst = 0, noPrice = 0;
     for (const e of r.events) {
       if (e.rk !== 'buy' && e.rk !== 'incoming') continue;
       if (e.valueCzk == null) { noPrice++; continue; }
       const c = e.valueCzk + (e.feeCzk || 0);
-      inv += c; if (!e.quoteCur || FIATQ.has(String(e.quoteCur).toUpperCase())) invFiat += c;
-      if (e.rk === 'incoming') invEst += c;
+      const fiat = !e.quoteCur || FIATQ.has(String(e.quoteCur).toUpperCase());
+      inv += c; if (fiat) invFiat += c;
+      if (e.rk === 'incoming') { invEst += c; if (fiat) invFiatEst += c; }
     }
     const proceeds = r.sales.reduce((a, x) => a + (x.income || 0), 0);
     const pC = s.priceCzk != null ? s.priceCzk : (s.priceUsd != null && s.usdCzk ? s.priceUsd * s.usdCzk : null);
     const value = pC != null ? holdings(sym, s) * pC : null;
     const gain = value != null ? value + proceeds - inv : null;
-    return { inv, invFiat, invEst, proceeds, value, gain, pct: inv > 0.5 && gain != null ? gain / inv * 100 : null, noPrice };
+    return { inv, invFiat, invEst, invFiatEst, proceeds, value, gain, pct: inv > 0.5 && gain != null ? gain / inv * 100 : null, noPrice };
   }
   const MK = czk => { if (czk == null || !isFinite(czk)) return '–'; const r = RATES(); return CUR() === 'USD' && r.usd ? U(czk / r.usd) : CUR() === 'EUR' && r.eur ? E(czk / r.eur) : K(czk); };
   const SG = (x, f) => x == null || !isFinite(x) ? '–' : (x > 0 ? '+' : x < 0 ? '−' : '') + f(Math.abs(x));
@@ -637,8 +638,9 @@
   function sinceCell(g) {
     if (!g || g.gain == null) return '<span class="mut">–</span>';
     const tip = `vloženo ${MK(g.inv)}${g.invEst > 0.5 ? ` (z toho ${MK(g.invEst)} odhad – příchozí bez doloženého nákupu, v ceně v den příchodu)` : ''} · prodeje ${MK(g.proceeds)} · dnes ${MK(g.value)}`;
+    const invLine = g.inv > 0.5 ? `<br><span class="small mut">vloženo ${MK(g.inv)}</span>${g.invEst > 0.5 ? `<br><span class="small mut">z toho odhad ${MK(g.invEst)}</span>` : ''}` : '';
     return g.pct != null
-      ? `<span title="${esc(tip)}"><b class="${CLS(g.gain)}">${PCT(g.pct)}</b><br><span class="small ${CLS(g.gain)}">${SG(g.gain, MK)}</span></span>`
+      ? `<span title="${esc(tip)}"><b class="${CLS(g.gain)}">${PCT(g.pct)}</b><br><span class="small ${CLS(g.gain)}">${SG(g.gain, MK)}</span>${invLine}</span>`
       : `<span title="${esc(tip)}"><span class="${CLS(g.gain)}">${SG(g.gain, MK)}</span><br><span class="small mut">bez nákupů</span></span>`;
   }
 
@@ -669,7 +671,7 @@
         <td class="n">${C.fmtN(t.qty, t.dp)}</td><td class="n">${t.usd != null ? PU(t.usd) : '<span class="mut">–</span>'}</td><td class="n">${t.val != null ? `<b>${MU(t.val)}</b>` : '<span class="mut">–</span>'}</td><td class="n"><span class="mut">–</span></td>
         <td class="n ok">${t.old != null ? C.fmtN(t.old, t.dp) : '<span class="mut">–</span>'}</td><td class="n warn">${t.young != null ? C.fmtN(t.young, t.dp) : '<span class="mut">–</span>'}</td>
         <td><button class="btn sec small" data-tokhide="${esc(t.id)}">${t.manual ? 'zobrazit' : 'skrýt'}</button></td></tr>`).join('')}`;
-    const tg = rows.reduce((a, x) => { const g = x.g; if (g && g.gain != null) { a.gain += g.gain; a.inv += g.invFiat; a.n++; } return a; }, { gain: 0, inv: 0, n: 0 });
+    const tg = rows.reduce((a, x) => { const g = x.g; if (g && g.gain != null) { a.gain += g.gain; a.inv += g.invFiat; a.est += g.invFiatEst; a.n++; } return a; }, { gain: 0, inv: 0, est: 0, n: 0 });
     const tgPct = tg.inv > 0.5 ? tg.gain / tg.inv * 100 : null;
     const cy = new Date().getFullYear();
     const manual = +((state.settings.otherCryptoIncome || {})[cy] || 0);
@@ -683,8 +685,8 @@
       ${rows.map(x => `<tr><td><b>${esc(x.sym)}</b> <span class="small mut">${esc(x.c.name || '')}</span></td><td class="n">${C.fmtN(x.qty, x.c.dp || 4)}</td><td class="n">${PU(x.s.priceUsd)}</td><td class="n"><b>${MU(x.val)}</b></td><td class="n">${sinceCell(x.g)}</td>
         <td class="n ok">${C.fmtN(x.s.oldAda, x.c.dp || 4)}</td><td class="n warn">${C.fmtN(x.s.youngAda, x.c.dp || 4)}</td><td><button class="btn sec small" data-coin="${esc(x.sym)}">otevřít</button></td></tr>`).join('')}
       ${tokRows}
-      <tr><td><b>Celkem</b>${tokUsd ? ` <span class="small mut">vč. tokenů ${MU(tokUsd)}</span>` : ''}</td><td></td><td></td><td class="n"><b>${MU(totUsd)}</b></td><td class="n">${tg.n ? `<b class="${CLS(tg.gain)}">${tgPct != null ? PCT(tgPct) : ''}</b><br><span class="small ${CLS(tg.gain)}">${SG(tg.gain, MK)}</span>` : ''}</td><td></td><td></td><td></td></tr></table></div>
-      <p class="small mut">Od začátku = dnešní hodnota + peníze z prodejů − vše, co jsi do mince vložil (nákupy vč. poplatků). Odměny ze stakingu jsou čistý zisk. Příchozí bez doloženého nákupu se počítají v ceně v den příchodu. Podrobnosti po najetí myší.</p>
+      <tr><td><b>Celkem</b>${tokUsd ? ` <span class="small mut">vč. tokenů ${MU(tokUsd)}</span>` : ''}</td><td></td><td></td><td class="n"><b>${MU(totUsd)}</b></td><td class="n">${tg.n ? `<b class="${CLS(tg.gain)}">${tgPct != null ? PCT(tgPct) : ''}</b><br><span class="small ${CLS(tg.gain)}">${SG(tg.gain, MK)}</span>${tg.inv > 0.5 ? `<br><b class="small">vloženo ${MK(tg.inv)}</b>${tg.est > 0.5 ? `<br><span class="small mut">z toho odhad ${MK(tg.est)}</span>` : ''}` : ''}` : ''}</td><td></td><td></td><td></td></tr></table></div>
+      <p class="small mut">Od začátku = dnešní hodnota + peníze z prodejů − vše, co jsi do mince vložil (nákupy vč. poplatků). Odměny ze stakingu jsou čistý zisk. Příchozí bez doloženého nákupu se počítají v ceně v den příchodu („odhad“). Vloženo celkem = jen peníze z Kč/EUR/USD a stablecoinů – směny mezi mincemi se nepočítají dvakrát, proto se může lišit od součtu řádků.</p>
       <p class="small mut">Množství = blockchain + zůstatky na burzách. Sloupce 3 roky jsou z evidence (loty) – pokud se liší od množství, otevři minci a dořeš upozornění. Mince bez dat se nezobrazují.</p>
       ${allToks.length ? `<p class="small mut">Tokeny: ADA z peněženky (časový test podle data nabytí), ETH (ERC-20) a SOL (SPL) zatím jen zůstatek a cena – daně u nich zatím appka nepočítá. Skryté tokeny se nezapočítávají do celkové hodnoty. Ceny: CoinGecko, Blockscout, Jupiter.</p>` : ''}</div>
       ${chartsCard(rows.map(x => x.sym), allToks.filter(t => !t.hidden))}
