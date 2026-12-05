@@ -1,0 +1,254 @@
+<!DOCTYPE html>
+<html lang="cs">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Krypto správa</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=DM+Sans:opsz,wght@9..40,400..800&family=Inter:wght@400;500;600&display=swap">
+<style>
+/* VOICE occasion: landing page for a free Czech crypto tax tool, calm and trustworthy
+   IDEA the app itself: its gold "K" coin and its dark portfolio screen
+   PICTURE a large window of the app's portfolio (sample data) with the coin resting on it
+   COLOUR ground warm white / app dark, ink, gold #F5A524 dominant accent, blue support, green/red for gain
+   TYPE DM Sans 800 display + Inter text
+   LAYOUT laptop: title left over CTA, app window right; phone: title, window, buttons */
+:root{color-scheme:light dark;--bg:light-dark(#FBFAF6,#0F1420);--bg2:light-dark(#F3EFE4,#151C2A);--card:light-dark(#FFFFFF,#1A2233);--line:light-dark(#E4DECF,#28324A);--ink:light-dark(#16130C,#EEF1F6);--soft:light-dark(#4A4436,#B4BFD1);--mut:light-dark(#7A7262,#8590A6);--gold:#F5A524;--gold2:light-dark(#9A6200,#F7B84B);--blue:light-dark(#2563EB,#6EA6FA);--ok:light-dark(#11804F,#3DD68C);--bad:light-dark(#C2362F,#F2706B);--app:#0F1420;--appc:#182033;--appl:#27314A}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:72px;scroll-behavior:smooth}
+body{margin:0;background:var(--bg);color:var(--ink);font:16.5px/1.6 Inter,Arial,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:'DM Sans',Arial,sans-serif;line-height:1.05;letter-spacing:-.02em;margin:0;text-wrap:balance}
+a{color:inherit}
+.wrap{max-width:1240px;margin:0 auto;padding-left:max(5vw,16px);padding-right:max(5vw,16px)}
+.band{padding-block:clamp(44px,6vw,96px)}
+.btn{display:inline-flex;align-items:center;gap:10px;min-height:48px;padding:0 22px;border-radius:12px;font-weight:600;text-decoration:none;border:1px solid var(--line);background:var(--card)}
+.btn.pri{background:var(--gold);border-color:var(--gold);color:#1A1405}
+.btn:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}html{scroll-behavior:auto}}
+</style>
+</head>
+<body>
+
+<style>
+.nav{position:sticky;top:0;z-index:5;background:color-mix(in srgb,var(--bg) 88%,transparent);backdrop-filter:blur(8px);border-bottom:1px solid var(--line)}
+.nav .wrap{display:flex;align-items:center;gap:20px;min-height:64px;flex-wrap:wrap}
+.brand{display:flex;align-items:center;gap:10px;font:800 19px 'DM Sans',Arial,sans-serif;text-decoration:none;margin-right:auto}
+.brand svg{width:30px;height:30px}
+.links{display:flex;gap:18px;flex-wrap:wrap;font-size:15px}
+.links a{text-decoration:none;color:var(--soft)}
+.links a:hover{color:var(--ink)}
+@media(max-width:700px){.links{display:none}}
+</style>
+<header class="nav"><div class="wrap">
+<a class="brand" href="#top"><svg viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="46" fill="#F5A524"/><path d="M38 28v44M38 50l20-22M44 44l16 28" stroke="#1A1405" stroke-width="8" stroke-linecap="round" stroke-linejoin="round" fill="none"/></svg>Krypto správa</a>
+<nav class="links" aria-label="Sekce"><a href="#umi">Co umí</a><a href="#soukromi">Soukromí</a><a href="#stahnout">Stáhnout</a><a href="#start">Jak začít</a><a href="#otazky">Otázky</a></nav>
+<a class="btn" href="https://github.com/michalnet17/krypto-sprava">GitHub</a>
+</div></header>
+
+<style>
+.hero{background:linear-gradient(180deg,var(--bg2),var(--bg));border-bottom:1px solid var(--line)}
+.hero .wrap{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.1fr);gap:clamp(24px,4vw,56px);align-items:center;padding-block:clamp(40px,6vw,88px)}
+.hero h1{font-size:clamp(40px,4.4vw,60px);font-weight:800}
+.hero .lead{font-size:clamp(17px,1.6vw,20px);color:var(--soft);margin:20px 0 28px;max-width:34em}
+.cta{display:flex;gap:12px;flex-wrap:wrap}
+.facts{display:flex;gap:10px 22px;flex-wrap:wrap;margin-top:26px;font-size:14.5px;color:var(--mut)}
+.facts b{color:var(--ink);font-weight:600}
+.shot{position:relative}
+.win{background:var(--app);color:#E9EDF4;border-radius:16px;border:1px solid #2B3550;box-shadow:0 30px 60px -30px rgba(10,14,25,.55);overflow:hidden;font-size:13px}
+.win .bar{display:flex;align-items:center;gap:8px;padding:10px 14px;background:#141B2B;border-bottom:1px solid #232C42}
+.win .bar i{width:10px;height:10px;border-radius:50%;background:#2E3850;display:block}
+.win .bar span{margin-left:8px;color:#8E99AE;font-size:12px}
+.win .in{padding:14px}
+.k4{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+.k4 div{background:var(--appc);border:1px solid var(--appl);border-radius:10px;padding:9px 10px}
+.k4 small{display:block;color:#8E99AE;font-size:10.5px;text-transform:uppercase;letter-spacing:.04em}
+.k4 b{font:800 clamp(14px,1.5vw,19px) 'DM Sans',Arial,sans-serif;white-space:nowrap}
+.tbl{width:100%;border-collapse:collapse;margin-top:12px;background:var(--appc);border:1px solid var(--appl);border-radius:10px;overflow:hidden}
+.tbl th{color:#8E99AE;font-weight:500;text-align:right;padding:8px 10px;border-bottom:1px solid var(--appl);font-size:11.5px}
+.tbl td{padding:9px 10px;border-bottom:1px solid #222B40;text-align:right;white-space:nowrap}
+.tbl th:first-child,.tbl td:first-child{text-align:left}
+.tbl tr:last-child td{border-bottom:0}
+.share{display:inline-block;width:42px;height:5px;border-radius:3px;background:#2B3550;vertical-align:middle;margin-right:6px;overflow:hidden}
+.share i{display:block;height:100%;background:#5B9BF8}
+.up{color:#3DD68C}.dn{color:#F2706B}
+.coin{position:absolute;width:clamp(76px,8vw,104px);right:-22px;top:-74px;filter:drop-shadow(0 14px 18px rgba(0,0,0,.28));animation:float 5s ease-in-out infinite}
+@keyframes float{50%{transform:translateY(-8px) rotate(-4deg)}}
+.sample{font-size:13px;color:var(--mut);margin-top:10px}
+@media(max-width:900px){.hero .wrap{grid-template-columns:1fr}.shot{margin-top:40px}.coin{right:-4px;top:-62px}}
+@media(max-width:560px){.k4{grid-template-columns:repeat(2,minmax(0,1fr))}.tbl .hm{display:none}}
+</style>
+<section class="hero" id="top"><div class="wrap">
+<div>
+<h1>Krypto, staking a daně na jednom místě</h1>
+<p class="lead">Krypto správa sečte tvoje mince z blockchainu i z burz, ukáže zisk, odměny ze stakingu a hlavně to, co je po 3 letech osvobozené od daně a kolik můžeš letos prodat do limitu 100 000 Kč.</p>
+<div class="cta"><a class="btn pri" href="https://github.com/michalnet17/krypto-sprava/releases/latest">Stáhnout zdarma</a><a class="btn" href="https://github.com/michalnet17/krypto-sprava">Zdrojový kód na GitHubu</a></div>
+<div class="facts"><span><b>Zdarma</b>, licence MIT</span><span>Běží <b>offline</b> u tebe</span><span>Windows · Linux · Mac · Android</span></div>
+</div>
+<div class="shot">
+<svg class="coin" viewBox="0 0 100 100" aria-hidden="true"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#FFD271"/><stop offset="1" stop-color="#E08E0B"/></linearGradient></defs><circle cx="50" cy="52" r="46" fill="#B56D00"/><circle cx="50" cy="48" r="46" fill="url(#g)"/><circle cx="50" cy="48" r="37" fill="none" stroke="#1A1405" stroke-opacity=".22" stroke-width="2"/><path d="M38 26v44M38 48l20-22M44 42l16 28" stroke="#1A1405" stroke-width="7.5" stroke-linecap="round" stroke-linejoin="round" fill="none"/><path d="M20 30a36 36 0 0 1 22-16" stroke="#FFF3D6" stroke-width="3" stroke-linecap="round" fill="none" opacity=".7"/></svg>
+<div class="win" role="img" aria-label="Ukázka obrazovky Všechny mince s vymyšlenými daty: hodnota 186 250 Kč, zisk 34 120 Kč, čistý vklad 152 130 Kč">
+<div class="bar"><i></i><i></i><i></i><span>Krypto správa · Všechny mince</span></div>
+<div class="in">
+<div class="k4"><div><small>Hodnota</small><b>186 250 Kč</b></div><div><small>Zisk</small><b class="up">+34 120 Kč</b></div><div><small>Čistý vklad</small><b>152 130 Kč</b></div><div><small>Letos do limitu</small><b class="up">82 500 Kč</b></div></div>
+<table class="tbl"><tr><th>Mince</th><th class="hm">Množství</th><th>Hodnota</th><th class="hm">Podíl</th><th>Zisk</th><th class="hm">&gt; 3 roky</th></tr>
+<tr><td><b>BTC</b></td><td class="hm">0,05</td><td>100 000 Kč</td><td class="hm"><span class="share"><i style="width:54%"></i></span>53,7 %</td><td class="up">+58 %</td><td class="hm">0,04</td></tr>
+<tr><td><b>ADA</b></td><td class="hm">4 200</td><td>60 900 Kč</td><td class="hm"><span class="share"><i style="width:33%"></i></span>32,7 %</td><td class="dn">−8 %</td><td class="hm">3 100</td></tr>
+<tr><td><b>SOL</b></td><td class="hm">6,5</td><td>25 350 Kč</td><td class="hm"><span class="share"><i style="width:14%"></i></span>13,6 %</td><td class="up">+12 %</td><td class="hm">1,2</td></tr>
+</table>
+</div></div>
+<p class="sample">Ukázka s vymyšlenými čísly.</p>
+</div>
+</div></section>
+
+<style>
+.sec h2{font-size:clamp(30px,3.6vw,46px);max-width:20em}
+.sec .sub{color:var(--soft);font-size:17.5px;max-width:42em;margin-top:14px}
+.grid3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:18px;margin-top:36px}
+.f{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:24px}
+.f svg{width:40px;height:40px;display:block;margin-bottom:14px}
+.f h3{font-size:21px;margin-bottom:8px}
+.f p{margin:0;color:var(--soft);font-size:15.5px}
+@media(max-width:900px){.grid3{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:600px){.grid3{grid-template-columns:1fr}}
+</style>
+<section class="band sec" id="umi"><div class="wrap">
+<h2>Co appka umí</h2>
+<p class="sub">Vznikla z praxe: mince na pěti burzách, peněženka se stakingem a otázka, kolik můžu prodat bez daně. Teď to spočítá sama.</p>
+<div class="grid3">
+<div class="f"><svg viewBox="0 0 40 40" aria-hidden="true"><rect x="4" y="22" width="7" height="14" rx="2" fill="var(--blue)"/><rect x="16" y="14" width="7" height="22" rx="2" fill="var(--gold)"/><rect x="28" y="6" width="7" height="30" rx="2" fill="var(--blue)"/></svg><h3>Portfolio a zisk</h3><p>Hodnota v Kč, EUR nebo USD, podíl mincí, zisk od začátku a čistý vklad (nákupy minus prodeje, nic se nepočítá dvakrát).</p></div>
+<div class="f"><svg viewBox="0 0 40 40" aria-hidden="true"><circle cx="20" cy="20" r="15" fill="none" stroke="var(--line)" stroke-width="6"/><path d="M20 5a15 15 0 0 1 14 20" fill="none" stroke="var(--ok)" stroke-width="6" stroke-linecap="round"/><path d="M34 25a15 15 0 0 1-21 7" fill="none" stroke="var(--gold)" stroke-width="6" stroke-linecap="round"/></svg><h3>Časový test 3 roky</h3><p>Evidence nákupů metodou FIFO: u každé mince vidíš, co držíš déle než 3 roky (osvobozené) a co kratší dobu.</p></div>
+<div class="f"><svg viewBox="0 0 40 40" aria-hidden="true"><rect x="4" y="16" width="32" height="8" rx="4" fill="var(--line)"/><rect x="4" y="16" width="20" height="8" rx="4" fill="var(--gold)"/><path d="M30 8v24" stroke="var(--bad)" stroke-width="3" stroke-linecap="round"/></svg><h3>Limit 100 000 Kč</h3><p>Společný limit za všechna krypta: kolik jsi letos utržil a kolik ještě můžeš prodat bez daně.</p></div>
+<div class="f"><svg viewBox="0 0 40 40" aria-hidden="true"><circle cx="20" cy="20" r="14" fill="var(--gold)"/><path d="M20 12v16M13 20h14" stroke="#1A1405" stroke-width="3.5" stroke-linecap="round"/></svg><h3>Odměny ze stakingu</h3><p>Každá odměna s datem, množstvím a cenou v Kč v den připsání podle kurzů ČNB.</p></div>
+<div class="f"><svg viewBox="0 0 40 40" aria-hidden="true"><rect x="7" y="4" width="22" height="30" rx="3" fill="var(--card)" stroke="var(--blue)" stroke-width="3"/><path d="M13 13h10M13 19h10M13 25h6" stroke="var(--blue)" stroke-width="3" stroke-linecap="round"/><circle cx="30" cy="30" r="7" fill="var(--gold)"/></svg><h3>Exporty z burz</h3><p>Binance, Coinmate, Anycoin, CoinBank, Coinbase a WhaleBooks. Víc souborů najednou, duplicity se vyřadí.</p></div>
+<div class="f"><svg viewBox="0 0 40 40" aria-hidden="true"><rect x="5" y="7" width="30" height="20" rx="3" fill="none" stroke="var(--blue)" stroke-width="3"/><path d="M14 33h12" stroke="var(--blue)" stroke-width="3" stroke-linecap="round"/><path d="M12 22l6-6 4 4 7-8" fill="none" stroke="var(--gold)" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg><h3>Zpráva CSV a PDF</h3><p>Přehled po letech, prodeje, loty, staking a grafy. Adresy celé, zkrácené nebo skryté, podle toho, komu to dáváš.</p></div>
+</div>
+</div></section>
+
+<style>
+.coins{background:var(--bg2);border-block:1px solid var(--line)}
+.tw{overflow-x:auto;margin-top:30px;border:1px solid var(--line);border-radius:14px;background:var(--card)}
+.ct{width:100%;border-collapse:collapse;font-size:15.5px}
+.ct th{text-align:left;color:var(--mut);font-weight:600;padding:14px 18px;border-bottom:1px solid var(--line);font-size:14px}
+.ct td{padding:14px 18px;border-bottom:1px solid var(--line);vertical-align:top}
+.ct tr:last-child td{border-bottom:0}
+.ct td:first-child{font:800 17px 'DM Sans',Arial,sans-serif;white-space:nowrap}
+@media(max-width:600px){.ct{font-size:13.5px}.ct thead{display:none}.ct tr{display:grid;padding:12px 16px;border-bottom:1px solid var(--line)}.ct td{display:block;border:0;padding:2px 0}.ct td::before{content:attr(data-l)': ';color:var(--mut);font-weight:600}.ct td:first-child::before{content:''}}
+</style>
+<section class="band sec coins"><div class="wrap">
+<h2>Mince a odkud bere data</h2>
+<p class="sub">Peněženky čte appka rovnou z blockchainu, stačí veřejná adresa nebo xpub. Ostatní mince doplní z exportů burz.</p>
+<div class="tw"><table class="ct"><thead><tr><th>Mince</th><th>Co zadáš</th><th>Odkud jsou data</th></tr></thead><tbody>
+<tr><td>ADA</td><td data-l="Zadáš">stake adresu (stake1…)</td><td data-l="Data">Koios: transakce, odměny ze stakingu, tokeny</td></tr>
+<tr><td>BTC</td><td data-l="Zadáš">xpub, ypub nebo zpub z Ledgeru či Trezoru, nebo adresy</td><td data-l="Data">mempool.space, záložně blockstream.info</td></tr>
+<tr><td>ETH</td><td data-l="Zadáš">adresu 0x…</td><td data-l="Data">Blockscout: ETH a tokeny ERC-20</td></tr>
+<tr><td>SOL</td><td data-l="Zadáš">adresu</td><td data-l="Data">Solana RPC: zůstatek, staking a tokeny SPL</td></tr>
+<tr><td>Další</td><td data-l="Zadáš">exporty z burz</td><td data-l="Data">XRP, BNB, DOGE, TRX, LINK, XLM, LTC</td></tr>
+</tbody></table></div>
+<p class="sample">Ceny z Binance a CoinGecko, kurzy z ČNB.</p>
+</div></section>
+
+<style>
+.priv .wrap{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.1fr);gap:clamp(24px,4vw,56px);align-items:center}
+.priv .pic{background:var(--gold);border-radius:22px;padding:clamp(22px,3vw,36px);color:#1A1405}
+.priv .pic svg{width:100%;height:auto;display:block}
+.pl{list-style:none;padding:0;margin:26px 0 0;display:grid;gap:16px}
+.pl li{padding-left:34px;position:relative}
+.pl li::before{content:'';position:absolute;left:0;top:5px;width:20px;height:20px;border-radius:50%;background:var(--gold)}
+.pl b{display:block;font-family:'DM Sans',Arial,sans-serif;font-size:18px}
+.pl span{color:var(--soft);font-size:15.5px}
+@media(max-width:860px){.priv .wrap{grid-template-columns:1fr}}
+</style>
+<section class="band sec priv" id="soukromi"><div class="wrap">
+<div class="pic"><svg viewBox="0 0 420 260" role="img" aria-label="PC a mobil spojené přes domácí Wi-Fi, bez cloudu"><rect x="18" y="40" width="210" height="140" rx="12" fill="#1A1405"/><rect x="30" y="52" width="186" height="104" rx="6" fill="#F3EFE4"/><rect x="42" y="64" width="62" height="18" rx="4" fill="#F5A524"/><rect x="42" y="92" width="160" height="8" rx="4" fill="#D9D1BC"/><rect x="42" y="108" width="130" height="8" rx="4" fill="#D9D1BC"/><rect x="42" y="124" width="145" height="8" rx="4" fill="#D9D1BC"/><rect x="88" y="180" width="70" height="12" fill="#1A1405"/><rect x="62" y="192" width="122" height="10" rx="5" fill="#1A1405"/><rect x="310" y="44" width="92" height="170" rx="16" fill="#1A1405"/><rect x="320" y="60" width="72" height="132" rx="6" fill="#F3EFE4"/><rect x="328" y="70" width="40" height="12" rx="3" fill="#F5A524"/><rect x="328" y="92" width="56" height="6" rx="3" fill="#D9D1BC"/><rect x="328" y="104" width="46" height="6" rx="3" fill="#D9D1BC"/><path d="M236 112h66" stroke="#1A1405" stroke-width="4" stroke-dasharray="2 9" stroke-linecap="round"/><path d="M253 92a26 26 0 0 1 32 0M259 100a16 16 0 0 1 20 0" stroke="#1A1405" stroke-width="4" fill="none" stroke-linecap="round"/><g transform="translate(250 150)"><rect x="0" y="12" width="38" height="30" rx="5" fill="#1A1405"/><path d="M8 12V6a11 11 0 0 1 22 0v6" stroke="#1A1405" stroke-width="5" fill="none"/></g><text x="210" y="246" text-anchor="middle" font-family="DM Sans, Arial" font-weight="700" font-size="17" fill="#1A1405">domácí Wi-Fi, šifrováno, bez cloudu</text></svg></div>
+<div>
+<h2>Tvoje data zůstávají u tebe</h2>
+<p class="sub">Žádná registrace a žádný server, kam by se tvoje adresy posílaly.</p>
+<ul class="pl">
+<li><b>Běží lokálně</b><span>Na PC malý server jen pro tebe, v mobilu běžná appka. Data jsou v jednom souboru ve tvém zařízení.</span></li>
+<li><b>Jen veřejné klíče</b><span>Stačí adresy a xpub, které umí jen číst. Seed ani privátní klíče appka nikdy nechce.</span></li>
+<li><b>Synchronizace PC a mobilu</b><span>Spárování QR kódem, přenos po domácí Wi-Fi šifrovaný AES-GCM. Doma mobil převezme i data stažená na PC.</span></li>
+</ul>
+</div>
+</div></section>
+
+<style>
+.dl{background:var(--bg2);border-block:1px solid var(--line)}
+.plats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:16px;margin-top:34px}
+.plat{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:22px;display:flex;flex-direction:column;gap:8px}
+.plat h3{font-size:22px}
+.plat p{margin:0;color:var(--soft);font-size:15px;flex:1}
+.plat .btn{margin-top:10px;justify-content:center}
+.note{margin-top:22px;color:var(--soft);font-size:15.5px;max-width:52em}
+@media(max-width:900px){.plats{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:480px){.plats{grid-template-columns:1fr}}
+</style>
+<section class="band sec dl" id="stahnout"><div class="wrap">
+<h2>Stáhni si verzi pro svůj systém</h2>
+<p class="sub">Všechno je na GitHubu v sekci Releases. Každou verzi sestaví a podepíše GitHub Actions.</p>
+<div class="plats">
+<div class="plat"><h3>Windows</h3><p>Bez instalace: rozbalit a spustit START-PC.bat. Python je přibalený.</p><a class="btn pri" href="https://github.com/michalnet17/krypto-sprava/releases/latest">Zip pro Windows</a></div>
+<div class="plat"><h3>Android</h3><p>Podepsaná APK. Párování s PC přes QR kód z kamery.</p><a class="btn pri" href="https://github.com/michalnet17/krypto-sprava/releases/latest">APK pro Android</a></div>
+<div class="plat"><h3>Linux</h3><p>Spustit start-linux.sh, stačí Python 3.</p><a class="btn" href="https://github.com/michalnet17/krypto-sprava/releases/latest">Zip pro Linux</a></div>
+<div class="plat"><h3>Mac</h3><p>Dvojklik na start-mac.command, stačí Python 3.</p><a class="btn" href="https://github.com/michalnet17/krypto-sprava/releases/latest">Zip pro Mac</a></div>
+</div>
+<p class="note">Nové verze appka hlídá sama. Aktualizaci stáhne z GitHubu, ověří otisk SHA-256 a na Androidu i podpis, takže podvržený soubor nenainstaluje.</p>
+</div></section>
+
+<style>
+.steps{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:18px;margin-top:34px;counter-reset:s}
+.st{border-top:3px solid var(--gold);padding-top:18px}
+.st .n{font:800 46px 'DM Sans',Arial,sans-serif;color:var(--gold2);line-height:1}
+.st h3{font-size:20px;margin:12px 0 6px}
+.st p{margin:0;color:var(--soft);font-size:15.5px}
+@media(max-width:900px){.steps{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:480px){.steps{grid-template-columns:1fr}}
+</style>
+<section class="band sec" id="start"><div class="wrap">
+<h2>Jak začít</h2>
+<div class="steps">
+<div class="st"><div class="n">1</div><h3>Stáhni a spusť</h3><p>Zip nebo APK z GitHubu. Na PC se appka otevře v prohlížeči.</p></div>
+<div class="st"><div class="n">2</div><h3>Zadej adresy</h3><p>Stake adresu ADA, xpub z Ledgeru nebo Trezoru, adresy ETH a SOL.</p></div>
+<div class="st"><div class="n">3</div><h3>Nahraj exporty</h3><p>CSV z burz, klidně víc najednou. Překryvy se vyřadí samy.</p></div>
+<div class="st"><div class="n">4</div><h3>Aktualizovat</h3><p>Appka stáhne transakce, odměny, ceny a kurzy ČNB a vše spočítá.</p></div>
+</div>
+</div></section>
+
+<style>
+.faq{background:var(--bg2);border-top:1px solid var(--line)}
+.qa{margin-top:28px;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px 24px}
+details{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px 20px}
+summary{cursor:pointer;font:700 17px 'DM Sans',Arial,sans-serif}
+summary:focus-visible{outline:3px solid var(--blue);outline-offset:4px;border-radius:6px}
+details p{margin:10px 0 0;color:var(--soft);font-size:15.5px}
+@media(max-width:760px){.qa{grid-template-columns:1fr}}
+</style>
+<section class="band sec faq" id="otazky"><div class="wrap">
+<h2>Časté otázky</h2>
+<div class="qa">
+<details open><summary>Kolik to stojí?</summary><p>Nic. Appka je zdarma a open source pod licencí MIT. Kdo chce, může přispět na vývoj přes adresu v appce.</p></details>
+<details><summary>Je to daňové poradenství?</summary><p>Ne. Appka počítá podle pravidel časového testu a limitu, ale výsledky si před podáním přiznání zkontroluj, případně s daňovým poradcem.</p></details>
+<details><summary>Přeposlal jsem si BTC sám sobě. Resetuje se časový test?</summary><p>Ne. Pokud appka zná obě strany (xpub nebo obě peněženky), je to vnitřní přesun: platí se jen poplatek a datum nabytí zůstává.</p></details>
+<details><summary>Funguje Trezor místo Ledgeru?</summary><p>Ano, stejně přes xpub, ypub nebo zpub (Trezor Suite → účet → Podrobnosti → Zobrazit veřejný klíč). Adresy Taproot (bc1p…) zatím podporované nejsou.</p></details>
+<details><summary>Co když burza není v seznamu?</summary><p>Napiš do Issues na GitHubu a pošli ukázku exportu bez osobních údajů. Nové formáty se přidávají podle zájmu.</p></details>
+<details><summary>Kde jsou moje data?</summary><p>Na PC ve složce data vedle appky, v mobilu v úložišti appky. Záloha jde stáhnout v Nastavení jako jeden soubor JSON.</p></details>
+</div>
+</div></section>
+
+<style>
+.end{background:var(--gold);color:#1A1405}
+.end .wrap{display:flex;align-items:center;justify-content:space-between;gap:24px;flex-wrap:wrap}
+.end h2{font-size:clamp(28px,3.4vw,42px);max-width:16em}
+.end .btn{background:#1A1405;color:#FBF3E0;border-color:#1A1405}
+.end .btn.ghost{background:transparent;color:#1A1405}
+footer{padding:28px 0;font-size:14px;color:var(--mut)}
+footer .wrap{display:flex;gap:10px 24px;flex-wrap:wrap;justify-content:space-between}
+</style>
+<section class="band end"><div class="wrap">
+<h2>Vyzkoušej Krypto správu na svých mincích</h2>
+<div class="cta"><a class="btn" href="https://github.com/michalnet17/krypto-sprava/releases/latest">Stáhnout</a><a class="btn ghost" href="https://github.com/michalnet17/krypto-sprava">github.com/michalnet17/krypto-sprava</a></div>
+</div></section>
+<footer><div class="wrap"><span>Krypto správa · michalnet17 · licence MIT</span><span>Chyby a nápady: <a href="https://github.com/michalnet17/krypto-sprava/issues">GitHub Issues</a></span></div></footer>
+
+</body>
+</html>
