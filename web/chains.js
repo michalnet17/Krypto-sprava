@@ -70,7 +70,7 @@ const Chains = (() => {
     const xp = srcs.filter(s => /^[xyz]pub/i.test(s)), single = srcs.filter(s => !/^[xyz]pub/i.test(s));
     for (const src of xp) {
       let info; try { info = K.parseXpub(src); } catch (e) { log('Neplatný xpub: ' + e.message); continue; }
-      const types = info.kind === 'any' ? ['p2wpkh', 'p2sh', 'p2pkh'] : [info.kind === 'p2sh' ? 'p2sh' : 'p2wpkh'];
+      const types = info.kind === 'any' ? ['p2wpkh', 'p2sh', 'p2pkh', 'p2tr'] : [info.kind === 'p2sh' ? 'p2sh' : 'p2wpkh'];
       for (const type of types) {
         // typ adres, který se při minulé kontrole ukázal jako nepoužívaný: stačí prvních 5 adres (peněženky začínají první adresou)
         const pt = Object.values(prev).filter(v => v.src === 'xpub' && v.type === type && v.chain === 0);
@@ -438,8 +438,48 @@ const Chains = (() => {
     log(`Cena ${sym}: ${Object.keys(map).length} dní`);
   }
 
+  /* ---------------- Kontrola chyby Ledger Taproot (prosinec 2026) ----------------
+     Starší Bitcoin appka Ledgeru (před 2.6.0, vydaná 12. 11. 2026) podepisovala Taproot (bc1p) se slabou náhodnou hodnotou.
+     Riziko vzniká jen u adresy, ze které se posílalo (podepsané vstupy); samotný příjem nevadí. */
+  const TR_FIX = Date.UTC(2026, 10, 12) / 1000, TR_WAVE = Date.UTC(2026, 11, 1) / 1000, TR_MANY = 55;
+  function taprootCheck(ch) {
+    const addrs = (ch && ch.addrs) || {}, raw = (ch && ch.raw) || {}, own = new Set(Object.keys(addrs));
+    const tr = Object.keys(addrs).filter(a => /^bc1p/.test(a) && addrs[a].used);
+    const res = { status: 'none', addrs: [], bal: 0, inputs: 0, oldSpends: 0, lastSpend: null, drain: null };
+    if (!tr.length) return res;
+    const per = {};
+    for (const a of tr) per[a] = { addr: a, bal: addrs[a].bal || 0, inputs: 0, spends: 0, oldSpends: 0, first: null, last: null };
+    const spendTx = [];
+    for (const [h, r] of Object.entries(raw)) {
+      let hit = false;
+      for (const [a] of r.i) if (per[a]) { per[a].inputs++; hit = true; }
+      if (!hit) continue;
+      spendTx.push([h, r]);
+      for (const a of new Set(r.i.map(([x]) => x))) if (per[a]) {
+        const p = per[a]; p.spends++; if (r.t < TR_FIX) p.oldSpends++;
+        p.first = p.first == null ? r.t : Math.min(p.first, r.t); p.last = p.last == null ? r.t : Math.max(p.last, r.t);
+      }
+    }
+    res.addrs = Object.values(per).sort((a, b) => b.inputs - a.inputs || b.bal - a.bal);
+    res.bal = res.addrs.reduce((x, p) => x + p.bal, 0);
+    res.inputs = res.addrs.reduce((x, p) => x + p.inputs, 0);
+    res.maxInputs = res.addrs.reduce((x, p) => Math.max(x, p.inputs), 0);
+    res.oldSpends = res.addrs.reduce((x, p) => x + p.oldSpends, 0);
+    res.lastSpend = res.addrs.reduce((x, p) => p.last != null && (x == null || p.last > x) ? p.last : x, null);
+    if (!res.inputs) { res.status = 'recv'; return res; }
+    // možné vybrání: od 1. 12. 2026 odešlo z bc1p vše na cizí adresy a zůstatek je 0
+    const susp = spendTx.filter(([, r]) => r.t >= TR_WAVE && r.o.every(([a]) => !a || !own.has(a)));
+    if (res.bal === 0 && susp.length) {
+      const [h, r] = susp.sort((a, b) => b[1].t - a[1].t)[0];
+      res.drain = { tx: h, t: r.t, sats: r.i.filter(([a]) => per[a]).reduce((x, [, v]) => x + v, 0) };
+      res.status = 'drained'; return res;
+    }
+    res.status = res.bal > 0 ? 'risk' : 'empty';
+    return res;
+  }
+
   const SYNC = { BTC: syncBTC, ETH: syncETH, SOL: syncSOL };
   const REDUCE = { BTC: reduceBTC, ETH: reduceETH, SOL: reduceSOL };
-  return { SYNC, REDUCE, units, syncPrice, reduceBTC, reduceETH, reduceSOL, btcWithdrawDest };
+  return { SYNC, REDUCE, units, syncPrice, reduceBTC, reduceETH, reduceSOL, btcWithdrawDest, taprootCheck, TR_MANY };
 })();
 if (typeof module !== 'undefined' && module.exports) module.exports = Chains;

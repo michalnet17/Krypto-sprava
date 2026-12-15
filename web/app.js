@@ -181,6 +181,52 @@
     R = ALL.R[SYM === 'ALL' ? 'ADA' : SYM] || computeCoin(SYM === 'ALL' ? 'ADA' : SYM, withOthers(SYM));
   }
 
+
+  /* ---------- Kontrola chyby Ledger Taproot (bc1p) ---------- */
+  const TR_OTHER = 'Kaspa, Qtum, Acre, Babylon Vault, Core, Hashi, Solar (podle podpory Ledgeru i Decred)';
+  function taprootCard(compact) {
+    const cd = (state.coinData || {}).BTC;
+    if (!cd || !(cd.settings.sources || []).length || !cd.chain || !cd.chain.addrs) return '';
+    const T = Chains.taprootCheck(cd.chain), B = x => C.fmtN(x / 1e8, 8) + ' BTC', DT = t => t ? D(t * 1000) : '–';
+    const hasX = (cd.settings.sources || []).some(x => /^[xyz]pub/i.test(x));
+    const scanned = Object.values(cd.chain.addrs).some(v => v.type === 'p2tr');
+    if (compact && (T.status === 'none' || T.status === 'recv')) return '';
+    const st = {
+      none: ['ok', '✔ Žádná Taproot adresa (bc1p) – chyba Ledgeru se tvých BTC netýká.'],
+      recv: ['ok', `✔ Taproot adresy máš (${T.addrs.length}), ale nikdy se z nich neposílalo – samotný příjem je bezpečný.`],
+      risk: ['bad', `⚠ Taproot účet je OHROŽENÝ: z bc1p adres se posílalo (${T.inputs}× podepsaný vstup${T.oldSpends ? ', z toho ' + T.oldSpends + '× před opravou 12. 11. 2026' : ''}) a je na nich ${B(T.bal)}.`],
+      empty: ['warn', `ℹ Z Taproot adres se posílalo (${T.inputs}× podepsaný vstup), teď jsou prázdné. Už na ně nic neposílej.`],
+      drained: ['bad', `⚠ Taproot adresy byly ${DT(T.drain && T.drain.t)} vyprázdněny na cizí adresu (${B(T.drain ? T.drain.sats : 0)}). Pokud jsi to neposílal ty, mohlo jít o zneužití chyby.`]
+    }[T.status];
+    if (compact) return `<div class="warnbox" style="border-left-color:var(--${st[0]})"><b>Ledger Taproot:</b> ${esc(st[1])} Podrobnosti a postup: mince <b>BTC</b> → Přehled.</div>`;
+    const tbl = T.addrs.length ? `<table class="small"><tr><th>Adresa</th><th class="n">Podepsané vstupy</th><th>Poslední odeslání</th><th class="n">Zůstatek</th></tr>${T.addrs.map(p => `<tr><td class="mono">${esc(p.addr.slice(0, 10))}…${esc(p.addr.slice(-6))}</td><td class="n ${p.inputs >= Chains.TR_MANY ? 'bad' : ''}">${p.inputs}</td><td>${DT(p.last)}</td><td class="n">${p.bal ? B(p.bal) : '0'}</td></tr>`).join('')}</table>` : '';
+    const upd = `<li>V <b>Ledger Live → My Ledger</b> aktualizuj firmware (Nano S Plus 1.7.2, Nano X 2.8.2, Flex 1.7.2, Nano Gen5 1.2.2 nebo novější) a aplikaci <b>Bitcoin na 2.6.0 nebo novější</b>. Aktualizace jen přes Ledger Live – odkazy z e-mailů a SMS jsou podvod.</li>`;
+    const move = `<ol>${upd}
+      <li>Do té doby z Taproot účtu nic neposílej (každý další podpis zvyšuje riziko).</li>
+      <li>V Ledger Live: <b>Účty → Přidat účet → Bitcoin</b>, typ <b>Native SegWit</b> (adresy bc1q). Je ze stejného seedu – seed je v pořádku, nový nepotřebuješ.</li>
+      <li>V Taproot účtu: <b>Odeslat → Max</b> na adresu nového bc1q účtu. Adresu vždy porovnej na displeji Ledgeru.</li>
+      <li>Máš-li na bc1p <b>Ordinals / Runes</b>, neposílej Max z Ledger Live (smazal by je) – přesuň je peněženkou, která je umí (např. Xverse s Ledgerem).</li>
+      <li>xpub nového účtu přidej sem do <b>Nastavení</b> a dej <b>Aktualizovat</b>. Přesun mezi vlastními účty není prodej – nedaní se a časový test běží dál od původního nákupu (výpisy a TXID si schovej).</li>
+      <li>Taproot účet pak už nepoužívej, ani pro příjem. Na originálním Nano S (bez opravy) Taproot vůbec nepoužívej.</li></ol>`;
+    const guide = {
+      none: `<p class="small">Chyba se týká jen Taproot adres (bc1p) – tvoje adresy jsou jiného typu (bc1q / 1… / 3…). Seed zůstává bezpečný. I tak doporučeno:</p><ol class="small">${upd}</ol>`,
+      recv: `<p class="small">Riziko vzniká až podpisem (odesláním) se starou appkou. Před prvním odesláním z bc1p:</p><ol class="small">${upd}</ol><p class="small">Po aktualizaci je podepisování bezpečné. Kdo chce mít klid, přesune i tak na Native SegWit (postup níže).</p><details class="small"><summary>Postup přesunu</summary>${move}</details>`,
+      risk: `<p class="small"><b>Ledger doporučuje: kdo z Taproot adresy posílal starší Bitcoin appkou (před 2.6.0), ať bere celý účet jako ohrožený a peníze přesune.</b> Nejvíc ohrožené jsou adresy s mnoha podpisy (u vybraných adres bylo 55 a víc).</p><div class="small">${move}</div>`,
+      empty: `<p class="small">Účet je prázdný, nic se nemusí přesouvat. Na bc1p adresy už nic neposílej a příjem si nastav na Native SegWit (bc1q).</p><ol class="small">${upd}</ol>`,
+      drained: `<ol class="small"><li>V Ledger Live ověř, jestli tu transakci (${esc(T.drain ? T.drain.tx.slice(0, 12) : '')}…) neposílal ty.</li>
+        <li>Pokud ne: hned aktualizuj (níže) a <b>přesuň BTC i z ostatních bc1p účtů</b>. Ostatní typy adres a seed podle dosavadních zpráv napadené nejsou.</li>
+        <li>Kontaktuj podporu Ledgeru jen přes support.ledger.com. Nikomu nedávej seed – „pomocníci s vrácením peněz“ jsou podvodníci.</li>
+        <li>Krádež můžeš oznámit Policii ČR; přilož TXID a výpis z Ledger Live.</li></ol><div class="small">${move}</div>`
+    }[T.status];
+    return `<div class="card"><h3>Kontrola chyby Ledger Taproot <span class="pill ${st[0]}">${{ none: 'v pořádku', recv: 'bez rizika', risk: 'ohroženo', empty: 'prázdné', drained: 'vybráno' }[T.status]}</span></h3>
+      <div class="${st[0]}"><b>${esc(st[1])}</b></div>
+      ${!hasX ? '<div class="small mut">Kontrolují se zadané adresy. Taproot účet z Ledgeru přidej jako xpub (Ledger Live → účet → Upravit účet → Rozšířený veřejný klíč).</div>' : !scanned ? '<div class="small warn">Taproot adresy z xpub ještě nebyly prověřené – klikni <b>Aktualizovat</b>.</div>' : ''}
+      ${tbl}${guide}
+      <details class="small"><summary>Co se stalo a další mince</summary><p>Starší Bitcoin appka v Ledgeru (před verzí 2.6.0 z 12. 11. 2026) při podpisu Taproot transakcí používala slabou náhodnou hodnotu. Z dostatku podpisů jedné bc1p adresy se dá spočítat její privátní klíč. Ledger to potvrdil 11. 12. 2026. Týká se jen adres, ze kterých se posílalo; seed a ostatní typy adres podle Ledgeru postižené nejsou.</p>
+      <p>Stejnou chybu Ledger opravil i v aplikacích: ${TR_OTHER}. Ty Krypto správa nesleduje – pokud je máš a posílal jsi z nich, aktualizuj a přesuň je na nový účet. ETH, SOL, ADA, DOGE, LTC ani BNB na seznamu nejsou.</p>
+      <p class="mut">Kontrola počítá z dat poslední aktualizace a neví, jakou verzí appky se podepisovalo. Není to finanční rada.</p></details></div>`;
+  }
+
   /* ---------- Přehled ---------- */
   function vPrehled() {
     const s = R.summary, y = R.years[s.year] || {};
@@ -189,6 +235,7 @@
     let h = '';
     if (isADA() && !state.settings.stakeAddresses.length && !state.imports.length) h += `<div class="warnbox">Začni v <b>Nastavení</b>: zadej stake adresu (stake1…) a nahraj exporty z burz. Pak klikni <b>Aktualizovat</b>.</div>`;
     h += vPortfolio(s);
+    if (SYM === 'BTC') h += taprootCard(false);
     h += chartsCard([SYM]);
     // informativní upozornění k pohybům patří do záložky Pohyby; na Přehledu jen když evidence nesedí
     h += R.warnings.filter(w => w.type !== 'wallet' && (!INFO_W.has(w.type) || !evOk())).map(w => `<div class="warnbox">⚠ ${esc(w.text)}</div>`).join('');
@@ -765,7 +812,7 @@
       <div class="card kpi"><h3>Drženo déle než 3 roky</h3><div class="v ok">${MK(oldCzk)}</div><div class="s">${valCzk > 0 ? C.fmtN(oldCzk / valCzk * 100, 0) + ' % mincí je osvobozeno' : ''}</div></div>
       <div class="card kpi"><h3>Letos zbývá do limitu</h3><div class="v ${used > lim ? 'bad' : 'ok'}">${K(Math.max(0, lim - used))}</div><div class="s">z ${K(lim)} · prodeje ${cy}: ${K(used)}</div></div>
     </div>`;
-    return `${kpis}<div class="allgrid"><div class="card agport"><h3>Všechny mince – portfolio</h3>${mList}<div class="tw hide-m"><table><tr><th>Mince</th><th class="n">Množství</th><th class="n">Cena</th><th class="n">Hodnota</th><th class="n">Podíl</th><th class="n">Zisk od začátku</th><th class="n">Čistý vklad</th><th class="n" title="Příchozí bez doloženého nákupu – oceněné v den příchodu, do vkladu se nepočítají">Bez nákupu</th><th class="n">> 3 roky</th><th class="n">≤ 3 roky</th><th></th></tr>
+    return `${taprootCard(true)}${kpis}<div class="allgrid"><div class="card agport"><h3>Všechny mince – portfolio</h3>${mList}<div class="tw hide-m"><table><tr><th>Mince</th><th class="n">Množství</th><th class="n">Cena</th><th class="n">Hodnota</th><th class="n">Podíl</th><th class="n">Zisk od začátku</th><th class="n">Čistý vklad</th><th class="n" title="Příchozí bez doloženého nákupu – oceněné v den příchodu, do vkladu se nepočítají">Bez nákupu</th><th class="n">> 3 roky</th><th class="n">≤ 3 roky</th><th></th></tr>
       ${rows.map(x => `<tr><td><b>${esc(x.sym)}</b> <span class="small mut">${esc(x.c.name || '')}</span></td><td class="n">${C.fmtN(x.qty, x.c.dp || 4)}</td><td class="n">${PU(x.s.priceUsd)}</td><td class="n"><b>${MU(x.val)}</b></td><td class="n small">${share(x.val)}</td><td class="n" title="${x.g ? esc(sinceTip(x.g)) : ''}">${x.g && x.g.gain != null ? `${x.g.pct != null ? `<b class="${CLS(x.g.gain)}">${PCT(x.g.pct)}</b><br>` : ''}<span class="small ${CLS(x.g.gain)}">${SG(x.g.gain, MK)}</span>` : '<span class="mut">–</span>'}</td>
         <td class="n">${x.g && Math.abs(x.g.net) > 0.5 ? (x.g.net > 0 ? MK(x.g.net) : `<span class="small">vybráno o ${MK(-x.g.net)} víc</span>`) : '<span class="mut">–</span>'}</td><td class="n mut">${x.g && x.g.invEst > 0.5 ? MK(x.g.invEst) : '–'}</td>
         <td class="n ok">${C.fmtN(x.s.oldAda, x.c.dp || 4)}</td><td class="n warn">${C.fmtN(x.s.youngAda, x.c.dp || 4)}</td><td><button class="btn sec small" data-coin="${esc(x.sym)}">otevřít</button></td></tr>`).join('')}

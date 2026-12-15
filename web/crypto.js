@@ -1,5 +1,5 @@
 /* Minimální kryptografie pro odvození BTC adres z xpub (bez knihoven):
-   SHA-256, SHA-512, HMAC-SHA512, RIPEMD-160, secp256k1 (veřejné odvození), Base58Check, Bech32 (segwit v0). */
+   SHA-256, SHA-512, HMAC-SHA512, RIPEMD-160, secp256k1 (veřejné odvození), Base58Check, Bech32 (segwit v0), Bech32m + Taproot (BIP86). */
 (function (root) {
   'use strict';
   const u8 = a => Uint8Array.from(a);
@@ -135,17 +135,27 @@
   }
   const b58checkEncode = d => b58encode(concat(d, sha256(sha256(d)).slice(0, 4)));
 
-  /* ---- Bech32 segwit v0 ---- */
+  /* ---- Bech32 (segwit v0) / Bech32m (segwit v1 = Taproot) ---- */
   const BC = 'qpzry9x8gf2tvdw0s3jn54khce6mua7l';
   function polymod(v) { const G = [0x3b6a57b2, 0x26508e6d, 0x1ea119fa, 0x3d4233dd, 0x2a1462b3]; let c = 1; for (const x of v) { const b = c >> 25; c = ((c & 0x1ffffff) << 5) ^ x; for (let i = 0; i < 5; i++) if ((b >> i) & 1) c ^= G[i]; } return c; }
-  function segwitV0(hrp, prog) {
-    const d = [0]; let acc = 0, bits = 0;
+  function segwitAddr(hrp, ver, prog) {
+    const d = [ver]; let acc = 0, bits = 0;
     for (const b of prog) { acc = (acc << 8) | b; bits += 8; while (bits >= 5) { bits -= 5; d.push((acc >> bits) & 31); } }
     if (bits) d.push((acc << (5 - bits)) & 31);
     const ex = [...hrp].map(c => c.charCodeAt(0) >> 5).concat([0], [...hrp].map(c => c.charCodeAt(0) & 31));
-    const pm = polymod(ex.concat(d, [0, 0, 0, 0, 0, 0])) ^ 1;
+    const pm = polymod(ex.concat(d, [0, 0, 0, 0, 0, 0])) ^ (ver === 0 ? 1 : 0x2bc830a3);
     for (let i = 0; i < 6; i++) d.push((pm >> (5 * (5 - i))) & 31);
     return hrp + '1' + d.map(x => BC[x]).join('');
+  }
+  const segwitV0 = (hrp, prog) => segwitAddr(hrp, 0, prog);
+  const enc = s => Uint8Array.from([...s].map(c => c.charCodeAt(0)));
+  const taggedHash = (tag, msg) => { const t = sha256(enc(tag)); return sha256(concat(t, t, msg)); };
+  /** Taproot výstupní klíč podle BIP86 (bez skriptů): Q = P + H_TapTweak(x(P))·G, P se sudým y */
+  function taprootKey(pub) {
+    let [x, y] = decompress(pub); if (y & 1n) y = P - y;
+    const t = big(taggedHash('TapTweak', bytes32(x)));
+    if (t >= N) throw new Error('neplatný tweak');
+    return bytes32(fromJ(jAdd(toJ(mulG(t)), toJ([x, y])))[0]);
   }
 
   /* ---- BIP32 (jen veřejné odvození) ---- */
@@ -153,7 +163,7 @@
     const d = b58checkDecode(String(x).trim());
     if (d.length !== 78) throw new Error('neplatný xpub');
     const ver = Array.from(d.slice(0, 4), b => b.toString(16).padStart(2, '0')).join('');
-    // zpub/vpub = nativní segwit, ypub = segwit v P2SH, xpub = nejasné (Ledger exportuje xpub i u segwit) -> zkusit vše
+    // zpub/vpub = nativní segwit, ypub = segwit v P2SH, xpub = nejasné (Ledger exportuje xpub i u segwit a Taproot) -> zkusit vše
     const kind = { '04b24746': 'p2wpkh', '045f1cf6': 'p2wpkh', '049d7cb2': 'p2sh', '044a5262': 'p2sh' }[ver] || 'any';
     return { chain: d.slice(13, 45), key: d.slice(45, 78), kind, depth: d[4] };
   }
@@ -165,6 +175,7 @@
     return { chain: I.slice(32), key: compress(pt) };
   }
   function addressFromPub(pub, type) {
+    if (type === 'p2tr') return segwitAddr('bc', 1, taprootKey(pub));
     const h = hash160(pub);
     if (type === 'p2wpkh') return segwitV0('bc', h);
     if (type === 'p2pkh') return b58checkEncode(concat(u8([0x00]), h));
@@ -178,7 +189,7 @@
     return out;
   }
 
-  const API = { sha256, sha512, hmacSha512, ripemd160, hash160, b58checkDecode, b58checkEncode, segwitV0, parseXpub, ckdPub, addressFromPub, deriveAddresses };
+  const API = { sha256, sha512, hmacSha512, ripemd160, hash160, b58checkDecode, b58checkEncode, segwitV0, segwitAddr, taggedHash, taprootKey, parseXpub, ckdPub, addressFromPub, deriveAddresses };
   if (typeof module !== 'undefined' && module.exports) module.exports = API;
   root.Crypto2 = API;
 })(typeof window !== 'undefined' ? window : globalThis);
