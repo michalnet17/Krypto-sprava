@@ -230,7 +230,8 @@
   /* ---------- 0.5.0: PC levé menu, skrytí částek, časový test ---------- */
   const PCW = () => window.matchMedia && window.matchMedia('(min-width:1000px)').matches;
   const CCOL = { ADA: '#3b82f6', BTC: '#f59e0b', ETH: '#8b5cf6', SOL: '#14b8a6', XRP: '#64748b', BNB: '#ca8a04', DOGE: '#a16207', TRX: '#ef4444', LINK: '#2563eb', XLM: '#64748b', LTC: '#737373' };
-  const coinIc = sym => `<span class="ic" style="background:${CCOL[sym] || '#64748b'}">${esc(ICON[sym] || sym.slice(0, 1))}</span>`;
+  const COIN_SVG = ['ADA', 'BTC', 'ETH', 'SOL', 'XRP', 'BNB', 'DOGE', 'TRX', 'LINK', 'XLM', 'LTC'];
+  const coinIc = sym => COIN_SVG.includes(sym) ? `<img class="ic cimg" src="coins/${sym.toLowerCase()}.svg" alt="" width="22" height="22">` : `<span class="ic" style="background:${CCOL[sym] || '#64748b'}">${esc(ICON[sym] || sym.slice(0, 1))}</span>`;
   let hideAmt = false; try { hideAmt = localStorage.getItem('ks-hide') === '1'; } catch (e) { /* nic */ }
   function coinValUsd(sym) { const r = ALL && ALL.R[sym]; if (!r) return null; const s = r.summary; return s.priceUsd != null ? holdings(sym, s) * s.priceUsd : null; }
   function renderSide() {
@@ -244,7 +245,7 @@
       <button class="side-i${allMode && tab === 'prehled' ? ' on' : ''}" data-side="ALL:prehled"><span class="l">Celkový přehled</span></button>
       <div class="side-h">Mince</div>
       ${have.map(sym => { const v = coinValUsd(sym); return `<button class="side-i${on(sym)}" data-side="${esc(sym)}:prehled">${coinIc(sym)}<span class="l">${esc((COINS[sym] || {}).name || sym)}</span><span class="v">${v != null && v > 0.005 ? MU(v) : ''}</span></button>`; }).join('')}
-      ${rest.length ? `<details${rest.includes(SYM) ? ' open' : ''}><summary class="side-i"><span class="ic" style="background:var(--sec)">+</span><span class="l">Další mince</span></summary>
+      ${rest.length ? `<details${rest.includes(SYM) ? ' open' : ''}><summary class="side-i"><span class="ic" style="background:var(--line);color:var(--fg)">+</span><span class="l">Další mince</span></summary>
         ${rest.map(sym => `<button class="side-i${on(sym)}" data-side="${esc(sym)}:prehled">${coinIc(sym)}<span class="l">${esc((COINS[sym] || {}).name || sym)}</span><span class="v">bez dat</span></button>`).join('')}</details>` : ''}
       <div class="side-h">Nástroje</div>
       <button class="side-i${allMode && tab === 'casovy' ? ' on' : ''}" data-side="ALL:casovy"><span class="l">Časový test</span>${near ? `<span class="bd">${near} do 90 dní</span>` : ''}</button>

@@ -1,0 +1,2 @@
+Ikony mincí: cryptocurrency-icons 0.18.1 (https://github.com/spothq/cryptocurrency-icons)
+Licence CC0 1.0 Universal (volné dílo). Názvy a loga kryptoměn patří jejich projektům.

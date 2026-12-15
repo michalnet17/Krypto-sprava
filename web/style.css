@@ -181,3 +181,6 @@ tr.tokhid td { opacity:.55; }
 .ct-pr .tr { width:160px; height:5px; background:var(--track); border-radius:3px; overflow:hidden; } .ct-pr .tr > div { height:5px; border-radius:3px; }
 .ct-today { display:flex; align-items:center; gap:12px; padding:16px 0 6px; } .ct-today > div { flex:1; height:2px; background:var(--acc); }
 .ct-today span { background:var(--statusbg); color:var(--link); border-radius:8px; padding:4px 12px; font-size:12px; font-weight:700; letter-spacing:.06em; }
+img.ic.cimg { padding:0; background:none; border-radius:50%; box-shadow:0 0 0 1px rgba(255,255,255,.14), 0 1px 3px rgba(0,0,0,.35); object-fit:contain; }
+:root.light img.ic.cimg { box-shadow:0 0 0 1px rgba(0,0,0,.08), 0 1px 2px rgba(0,0,0,.15); }
+.side-i { padding:8px 10px; } .side-i .ic { width:24px; height:24px; flex-basis:24px; }
