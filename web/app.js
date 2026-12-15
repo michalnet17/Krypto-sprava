@@ -227,6 +227,97 @@
       <p class="mut">Kontrola počítá z dat poslední aktualizace a neví, jakou verzí appky se podepisovalo. Není to finanční rada.</p></details></div>`;
   }
 
+  /* ---------- 0.5.0: PC levé menu, skrytí částek, časový test ---------- */
+  const PCW = () => window.matchMedia && window.matchMedia('(min-width:1000px)').matches;
+  const CCOL = { ADA: '#3b82f6', BTC: '#f59e0b', ETH: '#8b5cf6', SOL: '#14b8a6', XRP: '#64748b', BNB: '#ca8a04', DOGE: '#a16207', TRX: '#ef4444', LINK: '#2563eb', XLM: '#64748b', LTC: '#737373' };
+  const coinIc = sym => `<span class="ic" style="background:${CCOL[sym] || '#64748b'}">${esc(ICON[sym] || sym.slice(0, 1))}</span>`;
+  let hideAmt = false; try { hideAmt = localStorage.getItem('ks-hide') === '1'; } catch (e) { /* nic */ }
+  function coinValUsd(sym) { const r = ALL && ALL.R[sym]; if (!r) return null; const s = r.summary; return s.priceUsd != null ? holdings(sym, s) * s.priceUsd : null; }
+  function renderSide() {
+    const el = $('#side'); if (!el) return;
+    const allMode = SYM === 'ALL', on = (sym, tb) => (sym === 'ALL' ? allMode : SYM === sym) && (!tb || tb === tab) ? ' on' : '';
+    const have = ALL.syms.filter(sym => sym === 'ADA' ? holdings('ADA', ALL.R.ADA.summary) > 1e-9 || (state.settings.stakeAddresses || []).length : true);
+    const rest = Object.keys(COINS).filter(x => !have.includes(x));
+    const near = ALL.syms.reduce((a, sym) => a + (ALL.R[sym].lots || []).filter(l => !l.exempt && l.daysToExempt <= 90).length, 0);
+    const hasRw = ALL.R.ADA && ALL.R.ADA.events.some(e => e.rk === 'reward');
+    el.innerHTML = `<div class="side-b"><img src="logo.svg" alt=""> Krypto správa</div>
+      <button class="side-i${allMode && tab === 'prehled' ? ' on' : ''}" data-side="ALL:prehled"><span class="l">Celkový přehled</span></button>
+      <div class="side-h">Mince</div>
+      ${have.map(sym => { const v = coinValUsd(sym); return `<button class="side-i${on(sym)}" data-side="${esc(sym)}:prehled">${coinIc(sym)}<span class="l">${esc((COINS[sym] || {}).name || sym)}</span><span class="v">${v != null && v > 0.005 ? MU(v) : ''}</span></button>`; }).join('')}
+      ${rest.length ? `<details${rest.includes(SYM) ? ' open' : ''}><summary class="side-i"><span class="ic" style="background:var(--sec)">+</span><span class="l">Další mince</span></summary>
+        ${rest.map(sym => `<button class="side-i${on(sym)}" data-side="${esc(sym)}:prehled">${coinIc(sym)}<span class="l">${esc((COINS[sym] || {}).name || sym)}</span><span class="v">bez dat</span></button>`).join('')}</details>` : ''}
+      <div class="side-h">Nástroje</div>
+      <button class="side-i${allMode && tab === 'casovy' ? ' on' : ''}" data-side="ALL:casovy"><span class="l">Časový test</span>${near ? `<span class="bd">${near} do 90 dní</span>` : ''}</button>
+      ${hasRw ? `<button class="side-i${on('ADA', 'odmeny')}" data-side="ADA:odmeny"><span class="l">Staking a odměny</span></button>` : ''}
+      <button class="side-i" data-side="export"><span class="l">Export a tisk</span></button>
+      <div class="side-h">Systém</div>
+      <button class="side-i${allMode && tab === 'nastaveni' ? ' on' : ''}" data-side="ALL:nastaveni"><span class="l">Nastavení a párování</span></button>
+      <button class="side-i don" data-side="donate"><span class="l">♥ Podpořit</span></button>
+      <div class="side-f">v${esc(C.VERSION || '')}${hideAmt ? ' · částky skryté' : ''}</div>`;
+  }
+  /* skrytí částek: přepíše jen zobrazený text (data ani export se nemění) */
+  const UNIT = '(?:Kč|€|\\$|' + Object.keys(COINS).concat(Object.keys(ICON)).filter((x, i, a) => a.indexOf(x) === i).join('|') + '|' + Object.values(ICON).map(x => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|') + ')';
+  const NUM = '[−+\\-]?\\d[\\d\\u00a0\\u202f ]*(?:,\\d+)?';
+  const RE_MONEY = new RegExp('(\\$\\s?\\d[\\d\\u00a0\\u202f ]*(?:,\\d+)?)|(' + NUM + ')(\\s?' + UNIT + ')(?![A-Za-zÀ-ž])', 'g');
+  const RE_PURE = /^\s*[−+\-]?\d[\d   ]*(?:,\d+)?\s*$/;
+  function maskAmounts(root) {
+    if (!root) return;
+    const w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT), list = [];
+    while (w.nextNode()) list.push(w.currentNode);
+    for (const n of list) {
+      const p = n.parentElement; if (!p || p.closest('script,style,textarea,h3,.nomask')) continue;
+      let t = n.nodeValue, o = t;
+      if (!/\d/.test(t)) continue;
+      t = t.replace(RE_MONEY, (m, usd, num, unit) => usd ? '$ ••••••' : '••••••\u00a0' + unit.trim());
+      if (t === o && RE_PURE.test(t) && p.closest('td.n, .kpi .v, .mc-h, svg, .v, .ct-row .n')) t = t.replace(/[−+\-]?\d[\d   ]*(?:,\d+)?/, '••••••');
+      if (t !== o) n.nodeValue = t;
+    }
+  }
+
+  function vCasovy() {
+    const f = ui.ctF || 'ALL', showDone = !!ui.ctDone, YR = 3 * 365.25;
+    const items = [];
+    for (const sym of ALL.syms) {
+      const r = ALL.R[sym], c = COINS[sym] || {}, p = r.summary.priceCzk;
+      const g = {};
+      for (const l of r.lots || []) {
+        if (!(l.ada > 1e-9)) continue;
+        const rw = l.kind === 'reward', k = `${sym}|${rw ? 'r' : 'b'}|${l.exempt ? 'done' : l.exemptFrom.slice(0, 7)}${l.exempt && !rw ? '|' + l.day.slice(0, 4) : ''}`;
+        const o = g[k] = g[k] || { sym, rw, exempt: l.exempt, n: 0, qty: 0, d0: l.day, d1: l.day, from: l.exemptFrom, days: l.daysToExempt, held: l.heldDays, dp: c.dp || 4 };
+        o.n++; o.qty += l.ada; if (l.day < o.d0) o.d0 = l.day; if (l.day > o.d1) o.d1 = l.day;
+        if (l.exemptFrom < o.from) { o.from = l.exemptFrom; o.days = l.daysToExempt; o.held = l.heldDays; }
+      }
+      for (const o of Object.values(g)) { o.val = p != null ? o.qty * p : null; items.push(o); }
+    }
+    const sel = items.filter(o => f === 'ALL' || o.sym === f);
+    const done = sel.filter(o => o.exempt).sort((a, b) => a.from < b.from ? -1 : 1), open = sel.filter(o => !o.exempt).sort((a, b) => a.from < b.from ? -1 : 1);
+    const sum = arr => arr.reduce((a, o) => a + (o.val || 0), 0), cnt = arr => arr.reduce((a, o) => a + o.n, 0);
+    const vDone = sum(done), vOpen = sum(open), pDone = vDone + vOpen > 0 ? vDone / (vDone + vOpen) * 100 : 0;
+    const pl = n => n === 1 ? 'položka' : n >= 2 && n <= 4 ? 'položky' : 'položek';
+    const col = pc => pc >= 90 ? '#84cc16' : pc >= 70 ? '#eab308' : pc >= 40 ? '#f97316' : '#ef4444';
+    const left = d => d <= 60 ? `Zbývá ${d} d` : d < 365 ? `Zbývá ${Math.round(d / 30.44)} měs.` : `Zbývá ${C.fmtN(d / 365.25, 1)} roku`;
+    const what = o => `${o.n > 1 ? `${o.n} ${o.rw ? (o.n <= 4 ? 'odměny' : 'odměn') : (o.n <= 4 ? 'nákupy' : 'nákupů')} · ` : o.rw ? 'odměna · ' : ''}${C.fmtN(o.qty, o.dp)} ${esc(o.sym)}`;
+    const when = o => o.d0 === o.d1 ? DK(o.d0) : `${DK(o.d0)} – ${DK(o.d1)}`;
+    const row = o => { const pc = o.exempt ? 100 : Math.min(99, o.held / YR * 100), cl = o.exempt ? 'var(--ok)' : col(pc);
+      return `<div class="ct-row">${coinIc(o.sym)}<div><b>${what(o)}</b> <span class="small mut">nabyto ${when(o)}</span></div><div class="n">${o.val != null ? MK(o.val) : '–'}</div><div class="n ${o.exempt ? 'mut' : ''}">${o.exempt ? (o.n > 1 ? 'nejpozději ' : '') + DK(o.from) : 'od ' + DK(o.from)}</div>
+        <div class="ct-pr" style="color:${cl}">${o.exempt ? 'Splněno' : left(o.days)}<div class="tr"><div style="width:${pc.toFixed(0)}%;background:${cl}"></div></div></div></div>`; };
+    const nx = open[0];
+    const syms = ALL.syms.filter(sym => items.some(o => o.sym === sym));
+    return `<div class="card"><div class="ct-sum">
+        <div><h3>Splněno</h3><div class="kpi"><div class="v ok">${MK(vDone)}</div><div class="s">${cnt(done)} ${pl(cnt(done))} drženo přes 3 roky</div></div></div>
+        <div><h3>Ještě nesplněno</h3><div class="kpi"><div class="v warn">${MK(vOpen)}</div><div class="s">${cnt(open)} ${pl(cnt(open))}</div></div></div>
+        <div><h3>Hodnota nad 3 roky</h3><div class="kpi"><div class="v">${C.fmtN(pDone, 0)} %</div><div class="s">osvobozeno časovým testem</div></div></div>
+        <div><h3>Nejbližší splnění</h3><div class="kpi"><div class="v">${nx ? DK(nx.from) : '–'}</div><div class="s">${nx ? `${C.fmtN(nx.qty, nx.dp)} ${esc(nx.sym)} · za ${nx.days} dní` : 'vše splněno'}</div></div></div>
+      </div><div class="ct-split"><div style="flex:${pDone.toFixed(1)};background:var(--ok)"></div><div style="flex:${(100 - pDone).toFixed(1)};background:var(--warn);opacity:.6"></div></div></div>
+      <div class="ct-chips">${['ALL', ...syms].map(x => `<button class="btn sec small${x === f ? ' on' : ''}" data-ctf="${esc(x)}">${x === 'ALL' ? 'Všechny mince' : esc(x)}</button>`).join('')}</div>
+      <div class="card"><div class="ct-h ok">● SPLNĚNO · ${cnt(done)} ${pl(cnt(done))} <button class="btn sec small" id="ctDone" style="margin-left:8px">${showDone ? 'sbalit' : 'ukázat'}</button></div>
+        ${showDone ? done.map(row).join('') || '<div class="small mut">Zatím nic.</div>' : ''}
+        <div class="ct-today"><div></div><span>DNES – ${D(Date.now())}</span><div></div></div>
+        <div class="ct-h warn">● NADCHÁZEJÍCÍ · ${cnt(open)} ${pl(cnt(open))}</div>
+        ${open.map(row).join('') || '<div class="small mut">Všechno je přes 3 roky – osvobozeno.</div>'}</div>
+      <p class="small mut">Podle otevřených lotů (FIFO) – co by se prodalo první, je nahoře. Staking odměny se počítají od data připsání a jsou sloučené po měsících. Hodnota podle aktuální ceny.</p>`;
+  }
+
   /* ---------- Přehled ---------- */
   function vPrehled() {
     const s = R.summary, y = R.years[s.year] || {};
@@ -477,7 +568,7 @@
     return rows.sort((a, b) => (b.val || 0) - (a.val || 0) || a.sym.localeCompare(b.sym));
   }
 
-  function chartsCard(syms, toks) {
+  function chartsCard(syms, toks, extra) {
     if (!window.Report) return '';
     const usdCzk = (ALL.R.ADA || R).summary.usdCzk;
     const byCoin = [], byPlace = {}, age = { old: 0, young: 0 };
@@ -502,6 +593,7 @@
     const pl = Object.entries(byPlace).filter(([, v]) => v > 0.5).map(([label, value]) => ({ label, value }));
     if (pl.length) parts.push(Report.donut(pl, { title: 'Kde to je', fmt }));
     if (age.old + age.young > 0.5) parts.push(Report.donut([{ label: 'Drženo > 3 roky', value: age.old, color: '#22c55e' }, { label: 'Drženo ≤ 3 roky', value: age.young, color: '#f59e0b' }], { title: 'Časový test', fmt }));
+    if (extra) parts.push(`<div class="rchart">${extra}</div>`);
     return parts.length ? `<div class="card"><h3>Grafy portfolia</h3><div class="charts">${parts.join('')}</div><div class="small mut">Hodnoty v ${CURL[CUR()]} podle aktuální ceny. ${toks ? 'Tokeny jen ty zobrazené v přehledu.' : 'Tokeny ADA jen ty, u kterých je známá cena.'}</div></div>` : '';
   }
 
@@ -812,7 +904,11 @@
       <div class="card kpi"><h3>Drženo déle než 3 roky</h3><div class="v ok">${MK(oldCzk)}</div><div class="s">${valCzk > 0 ? C.fmtN(oldCzk / valCzk * 100, 0) + ' % mincí je osvobozeno' : ''}</div></div>
       <div class="card kpi"><h3>Letos zbývá do limitu</h3><div class="v ${used > lim ? 'bad' : 'ok'}">${K(Math.max(0, lim - used))}</div><div class="s">z ${K(lim)} · prodeje ${cy}: ${K(used)}</div></div>
     </div>`;
-    return `${taprootCard(true)}${kpis}<div class="allgrid"><div class="card agport"><h3>Všechny mince – portfolio</h3>${mList}<div class="tw hide-m"><table><tr><th>Mince</th><th class="n">Množství</th><th class="n">Cena</th><th class="n">Hodnota</th><th class="n">Podíl</th><th class="n">Zisk od začátku</th><th class="n">Čistý vklad</th><th class="n" title="Příchozí bez doloženého nákupu – oceněné v den příchodu, do vkladu se nepočítají">Bez nákupu</th><th class="n">> 3 roky</th><th class="n">≤ 3 roky</th><th></th></tr>
+    const gainItems = rows.filter(x => x.g && x.g.gain > 0.5).map(x => ({ label: x.sym, key: x.sym, value: x.g.gain }));
+    const lossTxt = rows.filter(x => x.g && x.g.gain < -0.5).map(x => `${esc(x.sym)} ${SG(x.g.gain, MK)}`).join(', ');
+    const gainDonut = gainItems.length && window.Report ? Report.donut(gainItems, { title: 'Zisk podle mince', fmt: v => MK(v), center: tg.n ? SG(tg.gain, MK) : null }) + (lossTxt ? `<div class="small mut">Ve ztrátě (mimo koláč): ${lossTxt}</div>` : '') : '';
+    const pcCharts = `<div class="pc-only pc-charts">${chartsCard(rows.map(x => x.sym), allToks.filter(t => !t.hidden), gainDonut)}</div>`;
+    return `${taprootCard(true)}${kpis}${pcCharts}<div class="allgrid"><div class="card agport"><h3>Všechny mince – portfolio</h3>${mList}<div class="tw hide-m"><table><tr><th>Mince</th><th class="n">Množství</th><th class="n">Cena</th><th class="n">Hodnota</th><th class="n">Podíl</th><th class="n">Zisk od začátku</th><th class="n">Čistý vklad</th><th class="n" title="Příchozí bez doloženého nákupu – oceněné v den příchodu, do vkladu se nepočítají">Bez nákupu</th><th class="n">> 3 roky</th><th class="n">≤ 3 roky</th><th></th></tr>
       ${rows.map(x => `<tr><td><b>${esc(x.sym)}</b> <span class="small mut">${esc(x.c.name || '')}</span></td><td class="n">${C.fmtN(x.qty, x.c.dp || 4)}</td><td class="n">${PU(x.s.priceUsd)}</td><td class="n"><b>${MU(x.val)}</b></td><td class="n small">${share(x.val)}</td><td class="n" title="${x.g ? esc(sinceTip(x.g)) : ''}">${x.g && x.g.gain != null ? `${x.g.pct != null ? `<b class="${CLS(x.g.gain)}">${PCT(x.g.pct)}</b><br>` : ''}<span class="small ${CLS(x.g.gain)}">${SG(x.g.gain, MK)}</span>` : '<span class="mut">–</span>'}</td>
         <td class="n">${x.g && Math.abs(x.g.net) > 0.5 ? (x.g.net > 0 ? MK(x.g.net) : `<span class="small">vybráno o ${MK(-x.g.net)} víc</span>`) : '<span class="mut">–</span>'}</td><td class="n mut">${x.g && x.g.invEst > 0.5 ? MK(x.g.invEst) : '–'}</td>
         <td class="n ok">${C.fmtN(x.s.oldAda, x.c.dp || 4)}</td><td class="n warn">${C.fmtN(x.s.youngAda, x.c.dp || 4)}</td><td><button class="btn sec small" data-coin="${esc(x.sym)}">otevřít</button></td></tr>`).join('')}
@@ -821,7 +917,7 @@
       <p class="small mut">Čistý vklad = nákupy (vč. poplatků) − peníze z prodejů, tedy kolik peněz v minci opravdu máš; když jsi prodal a znovu koupil, nepočítá se to dvakrát. Zisk = dnešní hodnota + prodeje − nákupy − příchozí bez doloženého nákupu (převody z jiných peněženek, ADA přišlé s tokeny…), ty jsou oceněné v den příchodu a do vkladu se nepočítají. % = zisk z čistého vkladu. Odměny ze stakingu jsou čistý zisk.</p>
       <p class="small mut">Množství = blockchain + zůstatky na burzách. Sloupce 3 roky jsou z evidence (loty) – pokud se liší od množství, otevři minci a dořeš upozornění. Mince bez dat se nezobrazují.</p>
       ${allToks.length ? `<p class="small mut">Tokeny: ADA z peněženky (časový test podle data nabytí), ETH (ERC-20) a SOL (SPL) zatím jen zůstatek a cena – daně u nich zatím appka nepočítá. Skryté tokeny se nezapočítávají do celkové hodnoty. Ceny: CoinGecko, Blockscout, Jupiter.</p>` : ''}</div>
-      <div class="agside">${chartsCard(rows.map(x => x.sym), allToks.filter(t => !t.hidden))}
+      <div class="agside"><div class="pc-none">${chartsCard(rows.map(x => x.sym), allToks.filter(t => !t.hidden))}</div>
       <div class="card"><h3>Rok ${cy}: společný limit 100 000 Kč (všechny kryptoměny)</h3>
         <div class="row2">Příjmy z prodejů/směn letos: <b>${K(used)}</b> z ${K(lim)}${manual ? ` <span class="small mut">(vč. ${K(manual)} mimo appku)</span>` : ''}</div>
         <div class="bar"><div style="width:${pct}%;background:${pct >= 100 ? 'var(--bad)' : 'var(--acc)'}"></div></div>
@@ -986,8 +1082,9 @@
       const hide = allMode ? b.dataset.tab !== 'prehled' && b.dataset.tab !== 'nastaveni' : (b.dataset.tab === 'odmeny' && !hasRw);
       b.classList.toggle('hidden', hide);
     });
-    if ((allMode && tab !== 'prehled' && tab !== 'nastaveni') || (tab === 'odmeny' && !hasRw)) tab = 'prehled';
-    const v = allMode ? (tab === 'nastaveni' ? vSharedSettings : vAll) : { prehled: vPrehled, odmeny: vOdmeny, loty: vLoty, pohyby: vPohyby, dane: vDane, nastaveni: vNastaveni }[tab];
+    if ((allMode && tab !== 'prehled' && tab !== 'nastaveni' && tab !== 'casovy') || (!allMode && tab === 'casovy') || (tab === 'odmeny' && !hasRw)) tab = 'prehled';
+    document.body.classList.toggle('allmode', allMode);
+    const v = allMode ? (tab === 'nastaveni' ? vSharedSettings : tab === 'casovy' ? vCasovy : vAll) : { prehled: vPrehled, odmeny: vOdmeny, loty: vLoty, pohyby: vPohyby, dane: vDane, nastaveni: vNastaveni }[tab];
     $('#view').innerHTML = v();
     document.querySelectorAll('#tabs button').forEach(b => b.classList.toggle('on', b.dataset.tab === tab && !b.dataset.goto));
     $('#btnCur').textContent = CURL[CUR()] + ' ⇄';
@@ -995,9 +1092,12 @@
       ? '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>'
       : '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>';
     $('#btnTheme').title = state.settings.theme === 'light' ? 'Přepnout na tmavý režim' : 'Přepnout na světlý režim';
-    const bt = allMode ? 'Krypto správa' : `${ICON[SYM] || ''} ${SYM}`.trim();
+    const bt = allMode ? (PCW() ? { prehled: 'Celkový přehled', casovy: 'Časový test', nastaveni: 'Nastavení a párování' }[tab] || 'Krypto správa' : 'Krypto správa') : PCW() ? `${(COINS[SYM] || {}).name || SYM} (${SYM})` : `${ICON[SYM] || ''} ${SYM}`.trim();
     $('#brandTxt').textContent = bt; document.title = bt;
     if (tab === 'nastaveni') fillPair();
+    renderSide();
+    const eye = $('#btnEye'); if (eye) { eye.classList.toggle('on', hideAmt); eye.title = hideAmt ? 'Ukázat částky' : 'Skrýt částky'; eye.setAttribute('aria-pressed', hideAmt ? 'true' : 'false'); }
+    if (hideAmt && PCW()) { maskAmounts($('#view')); maskAmounts($('#side')); }
   }
 
   async function handleFiles(files) {
@@ -1094,6 +1194,16 @@
       if (b.dataset.goto === 'donate') { const c = document.getElementById('donateCard'); if (c) { c.scrollIntoView({ behavior: 'smooth', block: 'center' }); c.classList.add('flash'); setTimeout(() => c.classList.remove('flash'), 1600); } }
       return;
     }
+    const sd = t.closest && t.closest('[data-side]');
+    if (sd) {
+      const v = sd.dataset.side;
+      if (v === 'export') { if (!ALL) recompute(); return Report.open(exportCtx()); }
+      if (v === 'donate') { state.coin = 'ALL'; tab = 'nastaveni'; await save(); render(); const c = document.getElementById('donateCard'); if (c) { c.scrollIntoView({ behavior: 'smooth', block: 'center' }); c.classList.add('flash'); setTimeout(() => c.classList.remove('flash'), 1600); } return; }
+      const [sym, tb] = v.split(':'); state.coin = sym; tab = tb || 'prehled'; if (!busy) $('#log').classList.add('hidden'); await save(); render(); window.scrollTo(0, 0); return;
+    }
+    if (t.closest && t.closest('#btnEye')) { hideAmt = !hideAmt; try { localStorage.setItem('ks-hide', hideAmt ? '1' : '0'); } catch (e) { /* nic */ } return render(); }
+    if (t.dataset && t.dataset.ctf) { ui.ctF = t.dataset.ctf; return render(); }
+    if (t.id === 'ctDone') { ui.ctDone = !ui.ctDone; return render(); }
     if (t.id === 'log' && !busy) { t.classList.add('hidden'); return; }
     if (t.id === 'btnSync') return doSync();
     if (t.id === 'toggleLog') return $('#log').classList.toggle('hidden');
