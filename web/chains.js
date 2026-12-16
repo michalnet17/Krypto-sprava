@@ -323,6 +323,13 @@ const Chains = (() => {
   const RPC = 'https://api.mainnet-beta.solana.com', STAKE_PROG = 'Stake11111111111111111111111111111111111111';
   let rpcId = 1;
   const rpc = (method, params) => getJSON(RPC, { body: { jsonrpc: '2.0', id: rpcId++, method, params } }).then(j => { if (j && j.error) throw new Error('Solana RPC: ' + (j.error.message || JSON.stringify(j.error))); return j.result; });
+  function solSigRecord(ch, tx, h, addrs, log) {
+    const SC = (typeof window !== 'undefined' && window.SigCheck) || globalThis.SigCheck; if (!SC) return;
+    const sig = ch.sig = ch.sig || { done: {} }; sig.done = sig.done || {};
+    for (const g of SC.solSigs(tx)) if (addrs.includes(g.key) && SC.record(sig, g.key, g.r, h, tx.blockTime || 0)) log(`⚠ SOL: opakované nonce u ${g.key.slice(0, 8)}… (tx ${h.slice(0, 10)}…)`);
+    sig.done[h.slice(0, 16)] = 1;
+  }
+
   async function syncSOL(cd, log, opt0) {
     LOG = log;
     opt0 = opt0 || {};
@@ -359,6 +366,7 @@ const Chains = (() => {
         const d = {};
         keys.forEach((k, i) => { const dd = (tx.meta.postBalances[i] || 0) - (tx.meta.preBalances[i] || 0); if (dd) d[k] = (d[k] || 0) + dd; });
         ch.raw[s.signature] = { t: tx.blockTime || s.blockTime, fee: tx.meta.fee || 0, payer: keys[0], d, err: !!tx.meta.err };
+        solSigRecord(ch, tx, s.signature, addrs, log);
         if (keys.includes(STAKE_PROG)) { ch.raw[s.signature].stk = 1; if (tx.slot) ch.raw[s.signature].slot = tx.slot; }
         if (++n % 20 === 0) log(`SOL: detaily ${n}/${todo}`);
         if (n % 100 === 0 && opt0.save) await opt0.save(); // průběžně ukládat – po přerušení se pokračuje
@@ -367,6 +375,17 @@ const Chains = (() => {
       const b = await rpc('getBalance', [a]); await sleep(300);
       bal += ((b && b.value) || 0) / 1e9;
     }
+    // dočtení podpisů u starších odchozích transakcí (kontrola opakovaného nonce)
+    const sig = ch.sig = ch.sig || { done: {} }; sig.done = sig.done || {};
+    const back = Object.entries(ch.raw).filter(([h, r]) => addrs.includes(r.payer) && !sig.done[h.slice(0, 16)]).map(([h]) => h).slice(0, 300);
+    if (back.length) log(`SOL: kontrola podpisů u ${back.length} starších transakcí`);
+    for (const h of back) {
+      let tx = null;
+      try { tx = await rpc('getTransaction', [h, { encoding: 'json', maxSupportedTransactionVersion: 0, commitment: 'confirmed' }]); } catch (e) { log('SOL podpisy: ' + e.message); break; }
+      await sleep(300);
+      if (tx) solSigRecord(ch, tx, h, addrs, log);
+    }
+    sig.at = Date.now();
     ch.addrs = addrs;
     // staking: stake účty vytvořené z mé adresy jsou moje – jejich zůstatek + odměny po epochách
     const own = new Set(addrs), stakeAccts = new Set(ch.stakeAccts || []);

@@ -182,6 +182,30 @@
   }
 
 
+  /* ---------- Kontrola podpisů ADA / SOL (opakované nonce, studie prosinec 2026) ---------- */
+  function sigCard(sym, compact) {
+    const ch = sym === 'ADA' ? state.chain : ((state.coinData || {})[sym] || {}).chain;
+    const has = sym === 'ADA' ? (state.settings.stakeAddresses || []).length : ((((state.coinData || {})[sym] || {}).settings || {}).sources || []).length;
+    if (!has || !ch) return '';
+    const sig = ch.sig, hits = (sig && sig.hits) || [], n = (sig && sig.n) || 0, checked = !!(sig && sig.at);
+    if (compact) return hits.length ? `<div class="warnbox" style="border-left-color:var(--bad)"><b>Kontrola podpisů ${esc(sym)}:</b> ⚠ nalezeno opakované nonce (${hits.length}×) – klíč mohl uniknout. Postup: mince <b>${esc(sym)}</b> → Přehled.</div>` : '';
+    const st = hits.length ? ['bad', 'ohroženo', `⚠ Tvůj klíč podepsal ${hits.length === 1 ? 'dvě různé transakce' : hits.length + '× dvojici různých transakcí'} stejným nonce. Z takové dvojice podpisů se dá spočítat privátní klíč – peněženku ber jako prozrazenou.`]
+      : checked ? ['ok', 'v pořádku', `✔ Zkontrolováno ${n} podpisů tvých klíčů – žádné opakované nonce.`]
+      : ['warn', 'čeká', 'Podpisy se zkontrolují při příštím Aktualizovat.'];
+    const tbl = hits.length ? `<table class="small"><tr><th>Klíč</th><th>Transakce 1</th><th>Transakce 2</th><th>Kdy</th></tr>${hits.map(x => `<tr><td class="mono">${esc(x.key.slice(0, 12))}…</td><td class="mono">${esc(x.tx1)}…</td><td class="mono">${esc(x.tx2)}…</td><td>${x.t ? D(x.t > 1e12 ? x.t : x.t * 1000) : '–'}</td></tr>`).join('')}</table>` : '';
+    const move = `<ol class="small">
+      <li>Založ <b>novou peněženku s novým seedem</b> (ne jen nový účet ve stejné peněžence – z uniklého klíče se může dopočítat i zbytek účtu).</li>
+      <li>${sym === 'ADA' ? 'Ve staré peněžence nejdřív vyber staking odměny, pak pošli' : 'Pošli'} malou testovací částku, ověř adresu a přesuň všechno (${sym === 'ADA' ? 'ADA, tokeny, NFT' : 'SOL, tokeny, NFT'}).${sym === 'ADA' ? ' Na nové peněžence znovu deleguj na pool.' : ' Stake účty nejdřív deaktivuj a vyber.'}</li>
+      <li>Podle transakcí výše zjisti v exploreru, z jakého programu podpisy šly, a ten přestaň používat (vlastní skripty a boty hlavně).</li>
+      <li>Novou adresu přidej sem do Nastavení. Přesun mezi vlastními peněženkami není prodej – nedaní se a časový test běží dál (výpisy a TXID si schovej).</li></ol>`;
+    return `<div class="card"><h3>Kontrola podpisů (opakované nonce) <span class="pill ${st[0]}">${st[1]}</span></h3>
+      <div class="${st[0]}"><b>${esc(st[2])}</b></div>${tbl}
+      ${hits.length ? move : ''}
+      <details class="small"><summary>Co se kontroluje</summary><p>Studie z prosince 2026 našla asi 410 000 privátních klíčů (hlavně Cardano a Solana, u Bitcoinu Taproot), které prozradily vadné podpisy: stejné nebo předvídatelné jednorázové číslo (nonce) při podepisování. Chyba je v softwaru peněženek, ne v blockchainu.</p>
+      <p>Appka stáhne podpisy tvých odchozích transakcí a hlídá, jestli tvůj klíč nepoužil stejné nonce dvakrát – přesně tím způsobem se klíče získávaly. Peněženky podle standardu Ed25519 (RFC 8032) počítají nonce z klíče a zprávy, takže se opakovat nemá. Riziko je hlavně u vlastních skriptů a botů.</p>
+      <p class="mut">Předvídatelné nonce u adresy s jediným podpisem zvenku poznat nejde. Není to finanční rada.</p></details></div>`;
+  }
+
   /* ---------- Kontrola chyby Ledger Taproot (bc1p) ---------- */
   const TR_OTHER = 'Kaspa, Qtum, Acre, Babylon Vault, Core, Hashi, Solar (podle podpory Ledgeru i Decred)';
   function taprootCard(compact) {
@@ -328,6 +352,7 @@
     if (isADA() && !state.settings.stakeAddresses.length && !state.imports.length) h += `<div class="warnbox">Začni v <b>Nastavení</b>: zadej stake adresu (stake1…) a nahraj exporty z burz. Pak klikni <b>Aktualizovat</b>.</div>`;
     h += vPortfolio(s);
     if (SYM === 'BTC') h += taprootCard(false);
+    if (SYM === 'ADA' || SYM === 'SOL') h += sigCard(SYM, false);
     h += chartsCard([SYM]);
     // informativní upozornění k pohybům patří do záložky Pohyby; na Přehledu jen když evidence nesedí
     h += R.warnings.filter(w => w.type !== 'wallet' && (!INFO_W.has(w.type) || !evOk())).map(w => `<div class="warnbox">⚠ ${esc(w.text)}</div>`).join('');
@@ -909,7 +934,7 @@
     const lossTxt = rows.filter(x => x.g && x.g.gain < -0.5).map(x => `${esc(x.sym)} ${SG(x.g.gain, MK)}`).join(', ');
     const gainDonut = gainItems.length && window.Report ? Report.donut(gainItems, { title: 'Zisk podle mince', fmt: v => MK(v), center: tg.n ? SG(tg.gain, MK) : null }) + (lossTxt ? `<div class="small mut">Ve ztrátě (mimo koláč): ${lossTxt}</div>` : '') : '';
     const pcCharts = `<div class="pc-only pc-charts">${chartsCard(rows.map(x => x.sym), allToks.filter(t => !t.hidden), gainDonut)}</div>`;
-    return `${taprootCard(true)}${kpis}${pcCharts}<div class="allgrid"><div class="card agport"><h3>Všechny mince – portfolio</h3>${mList}<div class="tw hide-m"><table><tr><th>Mince</th><th class="n">Množství</th><th class="n">Cena</th><th class="n">Hodnota</th><th class="n">Podíl</th><th class="n">Zisk od začátku</th><th class="n">Čistý vklad</th><th class="n" title="Příchozí bez doloženého nákupu – oceněné v den příchodu, do vkladu se nepočítají">Bez nákupu</th><th class="n">> 3 roky</th><th class="n">≤ 3 roky</th><th></th></tr>
+    return `${taprootCard(true)}${sigCard('ADA', true)}${sigCard('SOL', true)}${kpis}${pcCharts}<div class="allgrid"><div class="card agport"><h3>Všechny mince – portfolio</h3>${mList}<div class="tw hide-m"><table><tr><th>Mince</th><th class="n">Množství</th><th class="n">Cena</th><th class="n">Hodnota</th><th class="n">Podíl</th><th class="n">Zisk od začátku</th><th class="n">Čistý vklad</th><th class="n" title="Příchozí bez doloženého nákupu – oceněné v den příchodu, do vkladu se nepočítají">Bez nákupu</th><th class="n">> 3 roky</th><th class="n">≤ 3 roky</th><th></th></tr>
       ${rows.map(x => `<tr><td><b>${esc(x.sym)}</b> <span class="small mut">${esc(x.c.name || '')}</span></td><td class="n">${C.fmtN(x.qty, x.c.dp || 4)}</td><td class="n">${PU(x.s.priceUsd)}</td><td class="n"><b>${MU(x.val)}</b></td><td class="n small">${share(x.val)}</td><td class="n" title="${x.g ? esc(sinceTip(x.g)) : ''}">${x.g && x.g.gain != null ? `${x.g.pct != null ? `<b class="${CLS(x.g.gain)}">${PCT(x.g.pct)}</b><br>` : ''}<span class="small ${CLS(x.g.gain)}">${SG(x.g.gain, MK)}</span>` : '<span class="mut">–</span>'}</td>
         <td class="n">${x.g && Math.abs(x.g.net) > 0.5 ? (x.g.net > 0 ? MK(x.g.net) : `<span class="small">vybráno o ${MK(-x.g.net)} víc</span>`) : '<span class="mut">–</span>'}</td><td class="n mut">${x.g && x.g.invEst > 0.5 ? MK(x.g.invEst) : '–'}</td>
         <td class="n ok">${C.fmtN(x.s.oldAda, x.c.dp || 4)}</td><td class="n warn">${C.fmtN(x.s.youngAda, x.c.dp || 4)}</td><td><button class="btn sec small" data-coin="${esc(x.sym)}">otevřít</button></td></tr>`).join('')}

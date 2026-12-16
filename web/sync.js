@@ -41,6 +41,33 @@ const Sync = (() => {
     S.stakeAddresses = [...new Set(S.stakeAddresses.map(a => map[a] || a).filter(a => !/^addr1/.test(a)))];
   }
 
+  /** stáhne CBOR vlastních odchozích transakcí a zapíše podpisy vlastních klíčů (SigCheck) */
+  async function sigCheckAda(ch, stakes, token, log) {
+    const SC = window.SigCheck; if (!SC) return;
+    const sig = ch.sig = ch.sig || { done: {} }; sig.done = sig.done || {};
+    const todo = Object.entries(ch.txs).filter(([h, t]) => (t.ownIn > 0 || t.wd > 0) && !sig.done[h.slice(0, 16)]).map(([h]) => h);
+    if (!todo.length) { sig.at = Date.now(); return; }
+    const creds = SC.adaCreds([].concat(...Object.values(ch.addresses || {}), stakes), C.b32decode), mine = {};
+    const isMine = k => mine[k] != null ? mine[k] : (mine[k] = creds.has(SC.keyHash(k)));
+    log(`Kontrola podpisů: ${todo.length} transakcí`);
+    for (let i = 0; i < todo.length; i += 25) {
+      const batch = todo.slice(i, i + 25);
+      let res;
+      try { res = await koios('tx_cbor', { _tx_hashes: batch }, token); }
+      catch (e) { if (e.status === 404 || e.status === 400) { log('Kontrola podpisů: Koios nepodporuje tx_cbor – přeskočeno'); return; } throw e; }
+      for (const r of res) {
+        if (!r.cbor) continue;
+        let ws = []; try { ws = SC.adaWitnesses(r.cbor); } catch (e) { log(`Podpisy ${r.tx_hash.slice(0, 10)}…: ${e.message}`); }
+        for (const w of ws) if (!w.boot && isMine(w.key) && SC.record(sig, w.key, w.r, r.tx_hash, (ch.txs[r.tx_hash] || {}).time || 0)) log(`⚠ Opakované nonce u klíče ${w.key.slice(0, 12)}… (tx ${r.tx_hash.slice(0, 12)}…)`);
+        sig.done[r.tx_hash.slice(0, 16)] = 1;
+      }
+      if (todo.length > 25) log(`Kontrola podpisů ${Math.min(i + 25, todo.length)}/${todo.length}`);
+      await sleep(250);
+    }
+    sig.at = Date.now();
+    log(`Kontrola podpisů: ${sig.n || 0} podpisů tvých klíčů, opakované nonce: ${(sig.hits || []).length}`);
+  }
+
   async function syncChain(state, log) {
     await resolveInputs(state, log);
     const S = state.settings;
@@ -93,6 +120,8 @@ const Sync = (() => {
       await sleep(250);
     }
     for (const st of stakes) ch.stakeSync[st] = { lastBlock: lastBlocks[st], at: Date.now() };
+    // kontrola podpisů: opakované nonce R u stejného klíče (únik privátního klíče)
+    try { await sigCheckAda(ch, stakes, token, log); } catch (e) { log('Kontrola podpisů: ' + e.message); }
     // odměny
     log('Koios: staking odměny…');
     const rw = await koiosAll('account_rewards', { _stake_addresses: stakes }, token);

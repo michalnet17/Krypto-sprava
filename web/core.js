@@ -1,7 +1,7 @@
 /* Krypto správa – jádro (čistá logika, bez UI). Běží v prohlížeči i v Node (testy). */
 (function (root) {
   'use strict';
-  const VERSION = '0.5.2';
+  const VERSION = '0.5.3';
   const SHELLEY_EPOCH = 208, SHELLEY_START = 1596059091000, EPOCH_MS = 432000000;
   const DAY = 86400000, HOUR = 3600000;
   const STABLE_USD = new Set(['USD', 'USDT', 'USDC', 'BUSD', 'FDUSD', 'DAI', 'TUSD']);
@@ -885,7 +885,7 @@
     return { name, amount: fmtN(qty / Math.pow(10, d), d ? Math.min(d, 4) : 0) };
   }
 
-  const API = { VERSION, tokenLabel, tokenParts, tokenLots, epochStart, dayKey, dayToMs, addDays, addYears, exemptFrom, daysBetween, parseDate, parseNum, parseCSV, importFile, mergeImports, chainEvents, priceApi, compute, parseKlines, parseCnbYear, reduceTx, normRewards, bech32Valid, stakeFromAddress, fmtN };
+  const API = { VERSION, tokenLabel, tokenParts, tokenLots, epochStart, dayKey, dayToMs, addDays, addYears, exemptFrom, daysBetween, parseDate, parseNum, parseCSV, importFile, mergeImports, chainEvents, priceApi, compute, parseKlines, parseCnbYear, reduceTx, normRewards, bech32Valid, stakeFromAddress, b32decode, fmtN };
   if (typeof module !== 'undefined' && module.exports) module.exports = API;
   root.AdaCore = API;
 })(typeof window !== 'undefined' ? window : globalThis);
