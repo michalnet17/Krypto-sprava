@@ -157,8 +157,15 @@
     return res;
   }
   /** mince, které mají nějaká data (exporty, adresy) */
+  /** mince odstraněná uživatelem (bez nově zadaných adres se vůbec nepočítá) */
+  function isRemoved(sym) {
+    if (!(state.settings.removedCoins || []).includes(sym)) return false;
+    if (sym === 'ADA') return !(state.settings.stakeAddresses || []).length;
+    const cd = (state.coinData || {})[sym]; return !(cd && (cd.settings.sources || []).length);
+  }
   function coinsWithData() {
     return Object.keys(COINS).filter(sym => {
+      if (isRemoved(sym)) return false;
       if (sym === 'ADA') return true;
       const cd = (state.coinData || {})[sym];
       if (cd && ((cd.settings.sources || []).length || cd.chain)) return true;
@@ -271,7 +278,7 @@
       <div class="side-h">Mince</div>
       ${have.map(sym => { const v = coinValUsd(sym), nm = esc((COINS[sym] || {}).name || sym); return `<div class="side-row"><button class="side-i${on(sym)}" data-side="${esc(sym)}:prehled">${coinIc(sym)}<span class="l">${nm}</span><span class="v">${v != null && v > 0.005 ? MU(v) : ''}</span></button><button class="side-x" data-hidecoin="${esc(sym)}" title="Skrýt z menu (data zůstanou)" aria-label="Skrýt ${nm} z menu">✕</button></div>`; }).join('')}
       ${rest.length ? `<details${rest.includes(SYM) ? ' open' : ''}><summary class="side-i"><span class="ic" style="background:var(--line);color:var(--fg)">+</span><span class="l">Další mince</span></summary>
-        ${rest.map(sym => { const nm = esc((COINS[sym] || {}).name || sym), h = hid.includes(sym); return `<div class="side-row"><button class="side-i${on(sym)}" data-side="${esc(sym)}:prehled">${coinIc(sym)}<span class="l">${nm}</span><span class="v">${h ? 'skrytá' : 'bez dat'}</span></button>${h ? `<button class="side-x" data-showcoin="${esc(sym)}" title="Vrátit do menu" aria-label="Vrátit ${nm} do menu">↺</button>` : ''}</div>`; }).join('')}</details>` : ''}
+        ${rest.map(sym => { const nm = esc((COINS[sym] || {}).name || sym), rm = isRemoved(sym), h = hid.includes(sym) || rm; return `<div class="side-row"><button class="side-i${on(sym)}" data-side="${esc(sym)}:prehled">${coinIc(sym)}<span class="l">${nm}</span><span class="v">${rm ? 'odstraněná' : h ? 'skrytá' : 'bez dat'}</span></button>${h ? `<button class="side-x" data-showcoin="${esc(sym)}" title="Vrátit do menu" aria-label="Vrátit ${nm} do menu">↺</button>` : ''}</div>`; }).join('')}</details>` : ''}
       <div class="side-h">Nástroje</div>
       <button class="side-i${allMode && tab === 'casovy' ? ' on' : ''}" data-side="ALL:casovy"><span class="l">Časový test</span>${near ? `<span class="bd">${near} do 90 dní</span>` : ''}</button>
       ${hasRw ? `<button class="side-i${on('ADA', 'odmeny')}" data-side="ADA:odmeny"><span class="l">Staking a odměny</span></button>` : ''}
@@ -781,7 +788,7 @@
   /* ---------- Nastavení ---------- */
   function vNastaveni() {
     const S = state.settings;
-    if (!isADA()) return vCoinSettings() + vSharedSettings();
+    if (!isADA()) return vCoinSettings() + removeCard() + vSharedSettings();
     const bad = S.stakeAddresses.filter(a => !C.bech32Valid(a) && !C.bech32Valid(a, 'addr'));
     const ch = state.chain || {}, adr = ch.addresses || {}, per = (ch.info && ch.info.perStake) || {};
     const stakeList = S.stakeAddresses.filter(a => C.bech32Valid(a)).map(st => {
@@ -799,7 +806,16 @@
       <button class="btn" id="saveStakes">Uložit a načíst</button>
       ${stakeList}
       ${!evOk() ? discBox() : ''}</div>
-    ` + vSharedSettings();
+    ` + removeCard() + vSharedSettings();
+  }
+  function removeCard() {
+    const nm = esc(COIN().name || SYM), armed = ui.rmArm === SYM;
+    return `<div class="card"><h3>Odstranit minci ${nm} z appky</h3>
+      <div class="small">Smaže zadané adresy a xpub, stažená data z blockchainu a ruční úpravy u ${esc(SYM)}. Mince zmizí z přehledu, součtů, časového testu, daní i exportu.
+      Nahrané exporty z burz zůstanou (bývají v nich i jiné mince) – jen se řádky ${esc(SYM)} přestanou počítat.</div>
+      <div class="small warn" style="margin:6px 0">Pozor: prodeje ${esc(SYM)} pak nebudou ani v daních a v limitu 100 000 Kč. Pokud jsi ${esc(SYM)} letos prodával, raději ji jen skryj z menu (✕ v levém menu).</div>
+      <button class="btn ${armed ? '' : 'sec'}" id="rmCoin" style="${armed ? 'background:var(--bad);color:#fff' : ''}">${armed ? `Opravdu odstranit ${esc(SYM)}? Klikni znovu` : `Odstranit ${esc(SYM)}`}</button>
+      ${armed ? '<button class="btn sec" id="rmCancel">Zrušit</button>' : ''}</div>`;
   }
   function vCoinSettings() {
     const c = COIN(), cd = CD(), ch = cd.chain || {};
@@ -1228,10 +1244,22 @@
       if (v === 'donate') { state.coin = 'ALL'; tab = 'nastaveni'; await save(); render(); const c = document.getElementById('donateCard'); if (c) { c.scrollIntoView({ behavior: 'smooth', block: 'center' }); c.classList.add('flash'); setTimeout(() => c.classList.remove('flash'), 1600); } return; }
       const [sym, tb] = v.split(':'); state.coin = sym; tab = tb || 'prehled'; if (!busy) $('#log').classList.add('hidden'); await save(); render(); window.scrollTo(0, 0); return;
     }
+    if (t.id === 'rmCancel') { ui.rmArm = null; return render(); }
+    if (t.id === 'rmCoin') {
+      if (ui.rmArm !== SYM) { ui.rmArm = SYM; render(); setTimeout(() => { if (ui.rmArm) { ui.rmArm = null; render(); } }, 10000); return; }
+      const S = state.settings, sym = SYM; ui.rmArm = null;
+      S.removedCoins = (S.removedCoins || []).filter(c => c !== sym).concat(sym);
+      S.hiddenCoins = (S.hiddenCoins || []).filter(c => c !== sym);
+      if (sym === 'ADA') { S.stakeAddresses = []; state.chain = null; state.overrides = {}; }
+      else if (state.coinData) delete state.coinData[sym];
+      state.coin = 'ALL'; tab = 'prehled'; await save(); recompute(); render();
+      return status(`${sym} odstraněna z appky. Vrátit jde v levém menu → Další mince → ↺ (adresy je pak potřeba zadat znovu).`);
+    }
     if (t.dataset && (t.dataset.hidecoin || t.dataset.showcoin)) {
       const S = state.settings, x = t.dataset.hidecoin || t.dataset.showcoin;
       S.hiddenCoins = (S.hiddenCoins || []).filter(c => c !== x); if (t.dataset.hidecoin) S.hiddenCoins.push(x);
-      await save(); return render();
+      if (t.dataset.showcoin) S.removedCoins = (S.removedCoins || []).filter(c => c !== x);
+      await save(); recompute(); return render();
     }
     if (t.closest && t.closest('#btnEye')) { hideAmt = !hideAmt; try { localStorage.setItem('ks-hide', hideAmt ? '1' : '0'); } catch (e) { /* nic */ } return render(); }
     if (t.dataset && t.dataset.ctf) { ui.ctF = t.dataset.ctf; return render(); }
