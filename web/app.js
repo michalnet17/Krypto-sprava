@@ -453,7 +453,7 @@
     const bar = document.getElementById('updBar'), u = state.update || {};
     const on = REPO && state.settings.updateCheck !== false && u.latest && vnum(u.latest) > vnum(C.VERSION) && u.dismissed !== u.latest;
     bar.classList.toggle('hidden', !on); if (!on) return;
-    const first = (u.notes || '').split(/\r?\n/).map(x => x.replace(/^[#*\-\s]+/, '').trim()).filter(Boolean).slice(0, 3);
+    const first = (u.notes || '').split(/\r?\n/).map(x => x.replace(/^[#*\-\s]+/, '').trim()).filter(x => x && !/^full changelog/i.test(x)).slice(0, 3);
     bar.innerHTML = `<b>Je dostupná nová verze ${esc(u.latest)}</b> (máš ${esc(C.VERSION)})${first.length ? ` – ${esc(first.join(' · '))}` : ''}
       ${selfUpd ? `<button class="btn small" id="updInstall">${Platform.isAndroid ? 'Stáhnout a nainstalovat' : 'Aktualizovat teď'}</button> <a class="btn sec small" href="${esc(u.url)}" target="_blank" rel="noopener">Stránka vydání</a>`
         : `<a class="btn small" href="${esc(u.url)}" target="_blank" rel="noopener">Stáhnout</a>`} <button class="btn sec small" id="updLater">Později</button>`;
@@ -1268,7 +1268,13 @@
     if (t.id === 'btnSync') return doSync();
     if (t.id === 'toggleLog') return $('#log').classList.toggle('hidden');
     if (t.id === 'reportBug') return openExternal(bugReportUrl());
-    if (t.id === 'updNow') { await checkUpdate(true); return render(); }
+    if (t.id === 'updNow') {
+      if (state.update) state.update.dismissed = null;   // ruční kontrola ukáže lištu i po „Později“
+      await checkUpdate(true); render();
+      const bar = document.getElementById('updBar');
+      if (bar && !bar.classList.contains('hidden')) { window.scrollTo({ top: 0, behavior: 'smooth' }); bar.classList.add('flash'); setTimeout(() => bar.classList.remove('flash'), 1600); }
+      return;
+    }
     if (t.id === 'updInstall') return selfUpdate();
     if (t.id === 'updLater') { (state.update = state.update || {}).dismissed = state.update.latest; await save(); return showUpdate(); }
     if (t.dataset && t.dataset.ignwallet) { const g = state.settings.ignoredWallets = state.settings.ignoredWallets || {}; g[t.dataset.ignwallet] = 1; await save(); return render(); }
