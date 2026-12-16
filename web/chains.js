@@ -436,11 +436,13 @@ const Chains = (() => {
   }
 
   /* ---------------- ceny (Binance klines) ---------------- */
-  async function syncPrice(state, sym, log) {
+  async function syncPrice(state, sym, log, opt) {
+    opt = opt || {};
     const P = state.prices = state.prices || {};
-    P.coins = P.coins || {};
+    P.coins = P.coins || {}; P.src = P.src || {};
     const map = P.coins[sym] = P.coins[sym] || {};
     const days = Object.keys(map).sort();
+    if (P.src[sym] === 'coingecko' && opt.cg) return syncPriceCg(map, sym, opt, log, days);
     let start = days.length ? Date.parse(days[days.length - 1]) - 2 * 86400000 : Date.UTC(2017, 7, 1);
     for (let guard = 0; guard < 20; guard++) {
       let r = null;
@@ -448,6 +450,7 @@ const Chains = (() => {
         r = await Platform.http('GET', `${host}/api/v3/klines?symbol=${sym}USDT&interval=1d&startTime=${start}&limit=1000`, null, {});
         if (r.ok && r.status < 300) break;
       }
+      if (r.ok && r.status === 400 && opt.cg && !days.length) { P.src[sym] = 'coingecko'; return syncPriceCg(map, sym, opt, log, days); } // pár na Binance není
       if (!r.ok || r.status >= 300) { log(`Cena ${sym}: Binance HTTP ${r.status}`); return; }
       const arr = JSON.parse(r.body);
       Object.assign(map, AdaCore.parseKlines(arr));
@@ -455,6 +458,17 @@ const Chains = (() => {
       start = arr[arr.length - 1][0] + 86400000;
     }
     log(`Cena ${sym}: ${Object.keys(map).length} dní`);
+  }
+  /** ceny z CoinGecko (mince, které nejsou na Binance); bez placeného klíče jen posledních 365 dní */
+  async function syncPriceCg(map, sym, opt, log, days) {
+    const last = days.length ? Date.parse(days[days.length - 1]) : 0;
+    const need = last ? Math.min(365, Math.ceil((Date.now() - last) / 86400000) + 2) : 365;
+    const H = opt.cgKey ? { 'x-cg-demo-api-key': opt.cgKey } : {};
+    const r = await Platform.http('GET', `https://api.coingecko.com/api/v3/coins/${encodeURIComponent(opt.cg)}/market_chart?vs_currency=usd&days=${need}&interval=daily`, null, H);
+    if (!r.ok || r.status >= 300) { log(`Cena ${sym}: CoinGecko HTTP ${r.status}`); return; }
+    const j = JSON.parse(r.body || '{}');
+    for (const [ms, v] of j.prices || []) if (v != null) map[new Date(ms).toISOString().slice(0, 10)] = +v;
+    log(`Cena ${sym}: ${Object.keys(map).length} dní (CoinGecko – starší než 1 rok jen s placeným klíčem)`);
   }
 
   /* ---------------- Kontrola chyby Ledger Taproot (prosinec 2026) ----------------
