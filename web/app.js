@@ -261,16 +261,17 @@
   function renderSide() {
     const el = $('#side'); if (!el) return;
     const allMode = SYM === 'ALL', on = (sym, tb) => (sym === 'ALL' ? allMode : SYM === sym) && (!tb || tb === tab) ? ' on' : '';
-    const have = ALL.syms.filter(sym => sym === 'ADA' ? holdings('ADA', ALL.R.ADA.summary) > 1e-9 || (state.settings.stakeAddresses || []).length : true);
+    const hid = state.settings.hiddenCoins || [];
+    const have = ALL.syms.filter(sym => !hid.includes(sym) && (sym === 'ADA' ? holdings('ADA', ALL.R.ADA.summary) > 1e-9 || (state.settings.stakeAddresses || []).length : true));
     const rest = Object.keys(COINS).filter(x => !have.includes(x));
     const near = ALL.syms.reduce((a, sym) => a + (ALL.R[sym].lots || []).filter(l => !l.exempt && l.daysToExempt <= 90).length, 0);
     const hasRw = ALL.R.ADA && ALL.R.ADA.events.some(e => e.rk === 'reward');
     el.innerHTML = `<div class="side-b"><img src="logo.svg" alt=""> Krypto správa</div>
       <button class="side-i${allMode && tab === 'prehled' ? ' on' : ''}" data-side="ALL:prehled"><span class="l">Celkový přehled</span></button>
       <div class="side-h">Mince</div>
-      ${have.map(sym => { const v = coinValUsd(sym); return `<button class="side-i${on(sym)}" data-side="${esc(sym)}:prehled">${coinIc(sym)}<span class="l">${esc((COINS[sym] || {}).name || sym)}</span><span class="v">${v != null && v > 0.005 ? MU(v) : ''}</span></button>`; }).join('')}
+      ${have.map(sym => { const v = coinValUsd(sym), nm = esc((COINS[sym] || {}).name || sym); return `<div class="side-row"><button class="side-i${on(sym)}" data-side="${esc(sym)}:prehled">${coinIc(sym)}<span class="l">${nm}</span><span class="v">${v != null && v > 0.005 ? MU(v) : ''}</span></button><button class="side-x" data-hidecoin="${esc(sym)}" title="Skrýt z menu (data zůstanou)" aria-label="Skrýt ${nm} z menu">✕</button></div>`; }).join('')}
       ${rest.length ? `<details${rest.includes(SYM) ? ' open' : ''}><summary class="side-i"><span class="ic" style="background:var(--line);color:var(--fg)">+</span><span class="l">Další mince</span></summary>
-        ${rest.map(sym => `<button class="side-i${on(sym)}" data-side="${esc(sym)}:prehled">${coinIc(sym)}<span class="l">${esc((COINS[sym] || {}).name || sym)}</span><span class="v">bez dat</span></button>`).join('')}</details>` : ''}
+        ${rest.map(sym => { const nm = esc((COINS[sym] || {}).name || sym), h = hid.includes(sym); return `<div class="side-row"><button class="side-i${on(sym)}" data-side="${esc(sym)}:prehled">${coinIc(sym)}<span class="l">${nm}</span><span class="v">${h ? 'skrytá' : 'bez dat'}</span></button>${h ? `<button class="side-x" data-showcoin="${esc(sym)}" title="Vrátit do menu" aria-label="Vrátit ${nm} do menu">↺</button>` : ''}</div>`; }).join('')}</details>` : ''}
       <div class="side-h">Nástroje</div>
       <button class="side-i${allMode && tab === 'casovy' ? ' on' : ''}" data-side="ALL:casovy"><span class="l">Časový test</span>${near ? `<span class="bd">${near} do 90 dní</span>` : ''}</button>
       ${hasRw ? `<button class="side-i${on('ADA', 'odmeny')}" data-side="ADA:odmeny"><span class="l">Staking a odměny</span></button>` : ''}
@@ -1226,6 +1227,11 @@
       if (v === 'export') { if (!ALL) recompute(); return Report.open(exportCtx()); }
       if (v === 'donate') { state.coin = 'ALL'; tab = 'nastaveni'; await save(); render(); const c = document.getElementById('donateCard'); if (c) { c.scrollIntoView({ behavior: 'smooth', block: 'center' }); c.classList.add('flash'); setTimeout(() => c.classList.remove('flash'), 1600); } return; }
       const [sym, tb] = v.split(':'); state.coin = sym; tab = tb || 'prehled'; if (!busy) $('#log').classList.add('hidden'); await save(); render(); window.scrollTo(0, 0); return;
+    }
+    if (t.dataset && (t.dataset.hidecoin || t.dataset.showcoin)) {
+      const S = state.settings, x = t.dataset.hidecoin || t.dataset.showcoin;
+      S.hiddenCoins = (S.hiddenCoins || []).filter(c => c !== x); if (t.dataset.hidecoin) S.hiddenCoins.push(x);
+      await save(); return render();
     }
     if (t.closest && t.closest('#btnEye')) { hideAmt = !hideAmt; try { localStorage.setItem('ks-hide', hideAmt ? '1' : '0'); } catch (e) { /* nic */ } return render(); }
     if (t.dataset && t.dataset.ctf) { ui.ctF = t.dataset.ctf; return render(); }
