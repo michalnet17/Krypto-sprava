@@ -1,0 +1,7 @@
+# Hlídá nové verze GitHub Actions; akce jsou připnuté na SHA, Dependabot nabídne PR s novým SHA.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly

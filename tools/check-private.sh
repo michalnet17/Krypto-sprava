@@ -19,6 +19,8 @@ PAT="(^|[^0-9a-z])[a-z]{2,10}1[02-9ac-hj-np-z]{38,}|(^|[^0-9a-zA-Z])0x[0-9a-fA-F
 #    25–60 znaků base58, aspoň 2 číslice, 2 velká a 2 malá písmena
 B58PAT="(^|[^0-9A-Za-z])[$B58]{25,60}([^0-9A-Za-z]|$)"
 BADNAME='(^|/)(data|exporty|files)/|(^|/)(state|sync)[^/]*\.json$|\.(csv|xlsx|xls|asc|gpg|pgp|jks|keystore|p12|pfx|pem|key)$|(^|/)id_(rsa|ed25519|ecdsa)|bitwarden|proton_recovery|seed|mnemonic|wallet\.dat'
+# soubory, které spouští AI agenti / editory samy (útoky typu Shai-Hulud / „AI Hulud“) – v repu nemají co dělat
+AGENTPAT='(^|/)\.(claude|gemini|cursor|windsurf|continue)/|(^|/)\.vscode/tasks\.json$|(^|/)\.mcp\.json$|(^|/)(CLAUDE|GEMINI|AGENTS)\.md$|^\.github/.*\.(js|mjs|cjs|ts)$'
 
 found() { # vypíše podezřelé řetězce v souboru $1
   { grep -IoE "$PAT" "$1" 2>/dev/null
@@ -32,6 +34,13 @@ scan() { # $1 = kořen, na vstupu seznam relativních cest
     [ -n "$f" ] || continue
     case "$f" in tools/private-allow.txt) continue;; esac
     if printf '%s\n' "$f" | grep -qiE "$BADNAME"; then echo "ZAKÁZANÝ SOUBOR: $f"; bad=1; fi
+    if printf '%s\n' "$f" | grep -qE "$AGENTPAT"; then echo "SOUBOR PRO AI AGENTA / EDITOR (možný útok): $f"; bad=1; fi
+    case "$f" in .github/workflows/*.yml|.github/workflows/*.yaml)
+      if [ -f "$root/$f" ]; then
+        if grep -nE '\|\|[[:space:]]*true|deploy-pipeline-action|pipeline optimization' "$root/$f" >/dev/null; then echo "PODEZŘELÝ KROK ve $f: $(grep -nE '\|\|[[:space:]]*true|deploy-pipeline-action|pipeline optimization' "$root/$f" | head -3 | tr '\n' ' ')"; bad=1; fi
+        if grep -nE '^[[:space:]-]*uses:[[:space:]]*[^ ]+@' "$root/$f" | grep -vE '@[0-9a-f]{40}([[:space:]]|$)' >/dev/null; then echo "AKCE NENÍ PŘIPNUTÁ NA SHA ve $f: $(grep -nE '^[[:space:]-]*uses:' "$root/$f" | grep -vE '@[0-9a-f]{40}' | head -3 | tr '\n' ' ')"; bad=1; fi
+      fi;;
+    esac
     [ -f "$root/$f" ] || continue
     hits=$(found "$root/$f")
     if [ -n "$hits" ]; then
@@ -59,5 +68,5 @@ else
   [ $n -gt 0 ] || { echo "CHYBA: v $1 není žádný .zip ani .apk" >&2; rc=1; }
 fi
 
-if [ $rc -ne 0 ]; then echo "CHYBA: nalezena možná osobní data – zastaveno." >&2; else echo "Kontrola osobních dat: OK"; fi
+if [ $rc -ne 0 ]; then echo "CHYBA: nalezena možná osobní data nebo podezřelé soubory – zastaveno." >&2; else echo "Kontrola osobních dat: OK"; fi
 exit $rc
