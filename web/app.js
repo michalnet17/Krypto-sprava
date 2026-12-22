@@ -215,14 +215,38 @@
   }
   function priceTiles() {
     const opts = tileOptions(), keys = tileKeys(), by = Object.fromEntries(opts.map(o => [o.key, o])), sel = keys.map(k => by[k]).filter(Boolean);
-    const tile = o => {
+    const tile = (o, i) => {
       const usd = tilePrice(o), ch = w => { const r = LV && LV.ref(o.tok ? 'tok' : 'px', o.tok || o.sym, w); return r && usd != null ? (usd - r) / r * 100 : null; };
       const f = x => x == null ? '–' : PCT2(x), h = ch('h24');
-      return `<div class="card kpi pt" title="${esc(`${o.name} · 1 h ${f(ch('h1'))} · 24 h ${f(h)} · 7 dní ${f(ch('d7'))}`)}"><h3>${o.ic}<span>${esc(o.sym)}</span></h3><div class="v">${PU(usd)}</div><div class="s"><b class="${h == null ? 'mut' : CLS(h)}">${f(h)}</b> za 24 h</div></div>`;
+      return `<div class="card kpi pt${ui.pt ? ' edit' : ''}" data-pk="${esc(o.key)}" title="${esc(`${o.name} · 1 h ${f(ch('h1'))} · 24 h ${f(h)} · 7 dní ${f(ch('d7'))}${sel.length > 1 ? '\nPořadí změníš přetažením' : ''}`)}"><h3>${o.ic}<span>${esc(o.sym)}</span>${ui.pt && sel.length > 1 ? `<span class="pt-mv"><button class="btn sec small" data-pmove="-1" data-k="${esc(o.key)}" aria-label="${esc(o.sym)} posunout dopředu"${i ? '' : ' disabled'}>◀</button><button class="btn sec small" data-pmove="1" data-k="${esc(o.key)}" aria-label="${esc(o.sym)} posunout dozadu"${i < sel.length - 1 ? '' : ' disabled'}>▶</button></span>` : ''}</h3><div class="v">${PU(usd)}</div><div class="s"><b class="${h == null ? 'mut' : CLS(h)}">${f(h)}</b> za 24 h</div></div>`;
     };
-    const pick = !ui.pt ? '' : `<div class="pt-pick"><div class="small mut">Klikni na mince, které chceš v řádku vidět. Pořadí je podle toho, jak je vybíráš.</div><div class="ct-chips">${opts.map(o => `<button class="btn sec small${keys.includes(o.key) ? ' on' : ''}" data-ptile="${esc(o.key)}" aria-pressed="${keys.includes(o.key)}">${esc(o.sym)}</button>`).join('')}<button class="btn sec small" data-side="addcoin">＋ jiná mince</button></div></div>`;
+    const pick = !ui.pt ? '' : `<div class="pt-pick"><div class="small mut">Klikni na mince, které chceš v řádku vidět. Pořadí změníš přetažením okénka nebo šipkami.</div><div class="ct-chips">${opts.map(o => `<button class="btn sec small${keys.includes(o.key) ? ' on' : ''}" data-ptile="${esc(o.key)}" aria-pressed="${keys.includes(o.key)}">${esc(o.sym)}</button>`).join('')}<button class="btn sec small" data-side="addcoin">＋ jiná mince</button></div></div>`;
     return `<div class="pt-sec nomask"><div class="pt-h"><h3>Ceny</h3><button class="btn sec small" id="ptEdit">${ui.pt ? 'Hotovo' : 'Vybrat'}</button></div>${pick}${sel.length ? `<div class="grid pt-row">${sel.map(tile).join('')}</div>` : ui.pt ? '' : '<div class="small mut">Nic není vybrané.</div>'}</div>`;
   }
+  /* pořadí okének s cenami: přetažení myší kdykoli, prstem jen po „Vybrat“ (jinak by nešlo posouvat stránku) */
+  let drag = null;
+  const shownTiles = () => [...document.querySelectorAll('.pt-row .pt')].map(e => e.dataset.pk);
+  async function saveTiles(ks) { state.settings.priceTiles = ks.concat(tileKeys().filter(k => !ks.includes(k))); await save(); render(); }
+  document.addEventListener('pointerdown', e => {
+    const el = e.target.closest && e.target.closest('.pt-row .pt'); if (!el || e.button || e.target.closest('button') || (e.pointerType !== 'mouse' && !ui.pt)) return;
+    drag = { el, id: e.pointerId, x: e.clientX, y: e.clientY, on: false };
+  });
+  document.addEventListener('pointermove', e => {
+    if (!drag || e.pointerId !== drag.id) return;
+    if (!drag.on) {
+      if (Math.hypot(e.clientX - drag.x, e.clientY - drag.y) < 7) return;
+      drag.on = true; drag.el.classList.add('drag'); try { drag.el.setPointerCapture(e.pointerId); } catch (x) { /* nic */ }
+    }
+    e.preventDefault();
+    const at = document.elementFromPoint(e.clientX, e.clientY), to = at && at.closest('.pt-row .pt'); if (!to || to === drag.el) return;
+    const all = [...to.parentNode.children]; to.parentNode.insertBefore(drag.el, all.indexOf(drag.el) < all.indexOf(to) ? to.nextSibling : to);
+  });
+  const dragEnd = ok => e => {
+    if (!drag || e.pointerId !== drag.id) return;
+    const d = drag; drag = null; d.el.classList.remove('drag'); if (!d.on) return;
+    if (ok) saveTiles(shownTiles()); else render();
+  };
+  document.addEventListener('pointerup', dragEnd(true)); document.addEventListener('pointercancel', dragEnd(false));
   const CALM = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)');
   /** krátké probliknutí změněného čísla: zeleně nahoru, červeně dolů */
   function blink(el, dir) {
@@ -244,7 +268,7 @@
   /** překreslí čísla na místě; ne při aktualizaci, psaní do políčka nebo označeném textu */
   function liveRender(changed) {
     renderLiveBadge();
-    if (!changed || busy || !ALL) return;
+    if (!changed || busy || !ALL || drag) return;
     const dot = $('#livePx');   // tečka pípne při každém načtení, i když se cena nehnula
     if (dot.animate && !(CALM && CALM.matches)) { try { dot.animate([{ boxShadow: '0 0 0 0 rgba(34,197,94,.7)' }, { boxShadow: '0 0 0 7px rgba(34,197,94,0)' }], { duration: 900, easing: 'ease-out', pseudoElement: '::before' }); } catch (e) { /* starší WebView */ } }
     if (R && C.dayKey(Date.now()) === R.today) {   // stačí přepočítat podle ceny; celý výpočet jen po půlnoci
@@ -1439,6 +1463,10 @@
       S.hiddenCoins = (S.hiddenCoins || []).filter(c => c !== x); if (t.dataset.hidecoin) S.hiddenCoins.push(x);
       if (t.dataset.showcoin) S.removedCoins = (S.removedCoins || []).filter(c => c !== x);
       await save(); recompute(); return render();
+    }
+    if (t.dataset && t.dataset.pmove) {
+      const ks = shownTiles(), i = ks.indexOf(t.dataset.k), j = i + +t.dataset.pmove; if (i < 0 || j < 0 || j >= ks.length) return;
+      [ks[i], ks[j]] = [ks[j], ks[i]]; return saveTiles(ks);
     }
     if (t.id === 'ptEdit') { ui.pt = !ui.pt; return render(); }
     if (t.dataset && t.dataset.ptile) {
