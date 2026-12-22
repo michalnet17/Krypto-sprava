@@ -182,6 +182,31 @@
       return `<div><div class="chg-l">${lbl}</div>${x ? `<div class="chg-v ${CLS(x.usd)}">${SG(x.usd, MU)}</div><div class="small ${CLS(x.usd)}">${SG(x.pct, v => C.fmtN(v, v < 10 ? 2 : 1) + ' %')}</div>` : `<div class="chg-v mut">–</div><div class="small mut">${!LV || !LV.tried ? 'načítám…' : LV.failed ? 'bez připojení' : 'není k dispozici'}</div>`}</div>`; };
     return `<div class="card chg" title="Dnešní množství × změna ceny. Nákupy, prodeje a pohyb kurzu dolaru v tom období se nepočítají.">${cell('h1', 'Za 1 hodinu')}${cell('h24', 'Za 24 hodin')}${cell('d7', 'Za 7 dní')}${c.miss.length ? `<div class="small mut chg-m">Bez: ${esc(c.miss.slice(0, 6).join(', '))}${c.miss.length > 6 ? ' a další' : ''} (chybí starší cena)</div>` : ''}</div>`;
   }
+  /* ---------- řádek s cenami podle vlastního výběru (settings.priceTiles; každé zařízení má svůj) ---------- */
+  /** co jde vybrat: všechny mince v appce a tokeny na ADA peněženkách, které mají cenu */
+  function tileOptions() {
+    const out = Object.keys(COINS).filter(x => !isRemoved(x)).map(sym => ({ key: sym, sym, name: COINS[sym].name || sym, ic: coinIc(sym) }));
+    for (const t of adaTokens().list) if (t.p.usd != null) out.push({ key: 'ADA:' + t.f.key, sym: t.name, name: t.full || t.name, tok: t.f.key, usd: t.p.usd, ic: t.p.image ? `<img class="ic cimg" src="${esc(t.p.image)}" alt="" width="22" height="22" referrerpolicy="no-referrer" data-txt="${esc(t.name.slice(0, 2))}" onerror="logoFail(this)">` : `<span class="ic" style="background:#64748b">${esc(t.name.slice(0, 1))}</span>` });
+    return out;
+  }
+  /** výchozí výběr = mince, které něco mají */
+  const tileKeys = () => state.settings.priceTiles || ALL.syms.filter(x => holdings(x, ALL.R[x].summary) > 1e-9);
+  function tilePrice(o) {
+    if (o.tok) return o.usd;
+    const r = ALL.R[o.sym]; if (r && r.summary.priceUsd != null) return r.summary.priceUsd;
+    const p = livePx(o.sym); if (p) return p.usd;
+    const P = state.prices || {}, m = o.sym === 'ADA' ? P.ada_usd : (P.coins || {})[o.sym], d = m && Object.keys(m).sort().pop(); return d ? m[d] : null;
+  }
+  function priceTiles() {
+    const opts = tileOptions(), keys = tileKeys(), by = Object.fromEntries(opts.map(o => [o.key, o])), sel = keys.map(k => by[k]).filter(Boolean);
+    const tile = o => {
+      const usd = tilePrice(o), ch = w => { const r = LV && LV.ref(o.tok ? 'tok' : 'px', o.tok || o.sym, w); return r && usd != null ? (usd - r) / r * 100 : null; };
+      const f = x => x == null ? '–' : SG(x, v => C.fmtN(v, v < 10 ? 2 : 1) + ' %'), h = ch('h24');
+      return `<div class="pt" title="${esc(`${o.name} · 1 h ${f(ch('h1'))} · 24 h ${f(h)} · 7 dní ${f(ch('d7'))}`)}">${o.ic}<div><div class="pt-n">${esc(o.sym)}</div><div class="pt-v">${PU(usd)}</div><div class="small ${h == null ? 'mut' : CLS(h)}">${f(h)} <span class="mut">24 h</span></div></div></div>`;
+    };
+    const pick = !ui.pt ? '' : `<div class="pt-pick"><div class="small mut">Klikni na mince, které chceš v řádku vidět. Pořadí je podle toho, jak je vybíráš.</div><div class="ct-chips">${opts.map(o => `<button class="btn sec small${keys.includes(o.key) ? ' on' : ''}" data-ptile="${esc(o.key)}" aria-pressed="${keys.includes(o.key)}">${esc(o.sym)}</button>`).join('')}<button class="btn sec small" data-side="addcoin">＋ jiná mince</button></div></div>`;
+    return `<div class="card pt-card nomask"><div class="pt-h"><h3>Ceny</h3><button class="btn sec small" id="ptEdit">${ui.pt ? 'Hotovo' : 'Vybrat'}</button></div>${pick}${sel.length ? `<div class="pt-row">${sel.map(tile).join('')}</div>` : ui.pt ? '' : '<div class="small mut">Nic není vybrané.</div>'}</div>`;
+  }
   const CALM = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)');
   /** krátké probliknutí změněného čísla: zeleně nahoru, červeně dolů */
   function blink(el, dir) {
@@ -1030,7 +1055,7 @@
     const lossTxt = rows.filter(x => x.g && x.g.gain < -0.5).map(x => `${esc(x.sym)} ${SG(x.g.gain, MK)}`).join(', ');
     const gainDonut = gainItems.length && window.Report ? Report.donut(gainItems, { title: 'Zisk podle mince', fmt: v => MK(v), center: tg.n ? SG(tg.gain, MK) : null }) + (lossTxt ? `<div class="small mut">Ve ztrátě (mimo koláč): ${lossTxt}</div>` : '') : '';
     const pcCharts = `<div class="pc-only pc-charts">${chartsCard(rows.map(x => x.sym), allToks.filter(t => !t.hidden), gainDonut)}</div>`;
-    return `${taprootCard(true)}${sigCard('ADA', true)}${sigCard('SOL', true)}${kpis}${changeCard(null)}${pcCharts}<div class="allgrid"><div class="card agport"><h3>Všechny mince – portfolio</h3>${mList}<div class="tw hide-m"><table><tr><th>Mince</th><th class="n">Množství</th><th class="n">Cena</th><th class="n">Hodnota</th><th class="n">Podíl</th><th class="n">Zisk od začátku</th><th class="n">Čistý vklad</th><th class="n" title="Příchozí bez doloženého nákupu – oceněné v den příchodu, do vkladu se nepočítají">Bez nákupu</th><th class="n">> 3 roky</th><th class="n">≤ 3 roky</th><th></th></tr>
+    return `${taprootCard(true)}${sigCard('ADA', true)}${sigCard('SOL', true)}${kpis}${changeCard(null)}${priceTiles()}${pcCharts}<div class="allgrid"><div class="card agport"><h3>Všechny mince – portfolio</h3>${mList}<div class="tw hide-m"><table><tr><th>Mince</th><th class="n">Množství</th><th class="n">Cena</th><th class="n">Hodnota</th><th class="n">Podíl</th><th class="n">Zisk od začátku</th><th class="n">Čistý vklad</th><th class="n" title="Příchozí bez doloženého nákupu – oceněné v den příchodu, do vkladu se nepočítají">Bez nákupu</th><th class="n">> 3 roky</th><th class="n">≤ 3 roky</th><th></th></tr>
       ${rows.map(x => `<tr><td><b>${esc(x.sym)}</b> <span class="small mut">${esc(x.c.name || '')}</span></td><td class="n">${C.fmtN(x.qty, x.c.dp || 4)}</td><td class="n">${PU(x.s.priceUsd)}</td><td class="n"><b>${MU(x.val)}</b></td><td class="n small">${share(x.val)}</td><td class="n" title="${x.g ? esc(sinceTip(x.g)) : ''}">${x.g && x.g.gain != null ? `${x.g.pct != null ? `<b class="${CLS(x.g.gain)}">${PCT(x.g.pct)}</b><br>` : ''}<span class="small ${CLS(x.g.gain)}">${SG(x.g.gain, MK)}</span>` : '<span class="mut">–</span>'}</td>
         <td class="n">${x.g && Math.abs(x.g.net) > 0.5 ? (x.g.net > 0 ? MK(x.g.net) : `<span class="small">vybráno o ${MK(-x.g.net)} víc</span>`) : '<span class="mut">–</span>'}</td><td class="n mut">${x.g && x.g.invEst > 0.5 ? MK(x.g.invEst) : '–'}</td>
         <td class="n ok">${C.fmtN(x.s.oldAda, x.c.dp || 4)}</td><td class="n warn">${C.fmtN(x.s.youngAda, x.c.dp || 4)}</td><td><button class="btn sec small" data-coin="${esc(x.sym)}">otevřít</button></td></tr>`).join('')}
@@ -1380,6 +1405,14 @@
       if (t.dataset.showcoin) S.removedCoins = (S.removedCoins || []).filter(c => c !== x);
       await save(); recompute(); return render();
     }
+    if (t.id === 'ptEdit') { ui.pt = !ui.pt; return render(); }
+    if (t.dataset && t.dataset.ptile) {
+      const k = t.dataset.ptile, cur = tileKeys(), add = !cur.includes(k);
+      state.settings.priceTiles = add ? cur.concat(k) : cur.filter(x => x !== k);
+      await save(); render();
+      if (add && LV && COINS[k] && !LV.px[k]) LV.refresh();
+      return;
+    }
     if (t.closest && t.closest('#btnEye')) { hideAmt = !hideAmt; try { localStorage.setItem('ks-hide', hideAmt ? '1' : '0'); } catch (e) { /* nic */ } return render(); }
     if (t.dataset && t.dataset.ctf) { ui.ctF = t.dataset.ctf; return render(); }
     if (t.id === 'ctDone') { ui.ctDone = !ui.ctDone; return render(); }
@@ -1505,7 +1538,7 @@
     render();
     LV = Live.create({
       http: Platform.http, cgKey: () => state.settings.cgKey || '', paused: () => document.hidden,
-      coins: () => (ALL ? ALL.syms : []).map(sym => ({ sym, cg: (COINS[sym] || {}).cg, src: ((state.prices || {}).src || {})[sym] })),
+      coins: () => (ALL ? [...new Set([...ALL.syms, ...(state.settings.priceTiles || []).filter(k => COINS[k])])] : []).map(sym => ({ sym, cg: (COINS[sym] || {}).cg, src: ((state.prices || {}).src || {})[sym] })),
       tokens: () => Object.entries(state.tokenPrices || {}).filter(([k]) => ((state.chain || {}).assets || []).some(a => a.policy + '.' + a.name === k)).map(([key, p]) => ({ key, id: p.id })),
       onUpdate: liveRender
     });

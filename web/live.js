@@ -121,6 +121,8 @@
       if (typeof document !== 'undefined') document.addEventListener('visibilitychange', () => { if (!document.hidden && now() - L.okAt > BIN_MS - 5000) tick(true); else o.onUpdate(false); });
       return tick(true);
     }
+    /** nově vybraná mince: stáhnout cenu i starší ceny hned */
+    L.refresh = () => { refNext = 0; cgNext = 0; return tick(true); };
     L.tick = tick; L.start = start; L.plan = plan;
     return L;
   }
