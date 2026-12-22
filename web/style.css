@@ -193,3 +193,7 @@ img.ic.cimg { padding:0; background:none; border-radius:50%; box-shadow:0 0 0 1p
 .livepx.hidden { display:none; }
 .livepx::before { content:''; width:7px; height:7px; border-radius:50%; background:var(--mut); }
 .livepx.on::before { background:var(--ok); }
+.chg { display:grid; grid-template-columns:repeat(3, minmax(0, 1fr)); gap:4px 14px; }
+.chg-l { color:var(--mut); font-size:12px; } .chg-v { font-size:20px; font-weight:700; font-variant-numeric:tabular-nums; white-space:nowrap; }
+.chg-m { grid-column:1 / -1; }
+@media (max-width:600px) { .chg { gap:4px 8px; } .chg-v { font-size:16px; } }

@@ -1,8 +1,10 @@
 /* Živé ceny: Binance (jeden dotaz pro všechny mince, 10 s) a CoinGecko (mince a tokeny mimo Binance, 2 min).
+   Ceny před 1 h / 24 h / 7 dny: Binance ticker?windowSize=… (1× za minutu), CoinGecko spolu s cenou.
    Ceny jsou jen v paměti – do stavu se neukládají, takže nemění historii, daně ani synchronizaci PC ↔ mobil. */
 (function (root) {
   'use strict';
-  const BIN_MS = 10000, CG_MS = 120000, MAX_WAIT = 600000, BAD_MS = 6 * 3600000;
+  const BIN_MS = 10000, CG_MS = 120000, REF_MS = 60000, REF_OLD = 900000, MAX_WAIT = 600000, BAD_MS = 6 * 3600000;
+  const WINS = { h1: '1h', h24: '1d', d7: '7d' };
   const HOSTS = ['https://data-api.binance.vision', 'https://api.binance.com'];
   /* tokeny Cardana, které mají pár i na Binance – podle policy ID, ne podle tickeru (ticker si může dát kdokoli) */
   const BIN_TOKENS = { '0691b2fecca1ac4f53cb6dfb00b7013e561d1f34403b957cbb5af1fa.4e49474854': 'NIGHT' };
@@ -10,9 +12,9 @@
   /** o: { http, coins(): [{sym, cg, src}], tokens(): [{key, id}], cgKey(), paused(), onUpdate(), now() } */
   function create(o) {
     const now = o.now || (() => Date.now());
-    const L = { px: {}, tok: {}, okAt: 0, failed: false };
+    const L = { px: {}, tok: {}, refs: { px: {}, tok: {} }, okAt: 0, failed: false };
     const bad = {};                       // symboly, které Binance nezná -> kdy zjištěno
-    let binNext = 0, cgNext = 0, binWait = BIN_MS, cgWait = CG_MS, running = false, timer = null;
+    let binNext = 0, cgNext = 0, refNext = 0, binWait = BIN_MS, cgWait = CG_MS, refWait = REF_MS, running = false, timer = null;
 
     const isBad = s => bad[s] && now() - bad[s] < BAD_MS;
     function plan() {
@@ -30,10 +32,14 @@
     }
     const put = (targets, usd, at) => { if (!(usd > 0) || !isFinite(usd)) return false; for (const [m, k] of targets) L[m][k] = { usd, at }; return true; };
 
-    async function binGet(q) {
+    const putRef = (targets, w, usd, at) => { if (!(usd > 0) || !isFinite(usd)) return false; for (const [m, k] of targets) (L.refs[m][k] = L.refs[m][k] || {})[w] = { usd, at }; return true; };
+    /** cena před 1 h / 24 h / 7 dny (w = h1 | h24 | d7); starší než 15 min už neplatí */
+    L.ref = (m, k, w) => { const r = (L.refs[m][k] || {})[w]; return r && now() - r.at < REF_OLD ? r.usd : null; };
+
+    async function binGet(q, path) {
       let r = null;
       for (const h of HOSTS) {
-        r = await o.http('GET', `${h}/api/v3/ticker/price?${q}`, null, {});
+        r = await o.http('GET', `${h}/api/v3/${path || 'ticker/price'}?${q}`, null, {});
         if (r.ok && (r.status < 300 || r.status === 400 || r.status === 429 || r.status === 418)) break;
       }
       return r;
@@ -57,13 +63,29 @@
       }
       return n > 0;
     }
+    async function fetchRefs(bin) {
+      const syms = Object.keys(bin); if (!syms.length) return null;
+      const q = 'symbols=' + encodeURIComponent(JSON.stringify(syms.map(s => s + 'USDT')));
+      let okN = 0;
+      for (const [w, size] of Object.entries(WINS)) {
+        const r = await binGet(`${q}&windowSize=${size}`, 'ticker');
+        if (!r.ok || r.status >= 300) return false;
+        const at = now();
+        for (const x of JSON.parse(r.body)) { const s = String(x.symbol).replace(/USDT$/, ''); if (bin[s] && putRef(bin[s], w, +x.openPrice, at)) okN++; }
+      }
+      return okN > 0;
+    }
     async function fetchCg(cg) {
       const ids = Object.keys(cg).slice(0, 100); if (!ids.length) return null;
       const key = o.cgKey();
-      const r = await o.http('GET', `https://api.coingecko.com/api/v3/simple/price?vs_currencies=usd&ids=${ids.map(encodeURIComponent).join(',')}`, null, key ? { 'x-cg-demo-api-key': key } : {});
+      const r = await o.http('GET', `https://api.coingecko.com/api/v3/coins/markets?vs_currency=usd&per_page=100&price_change_percentage=1h,24h,7d&ids=${ids.map(encodeURIComponent).join(',')}`, null, key ? { 'x-cg-demo-api-key': key } : {});
       if (!r.ok || r.status >= 300) return false;
-      const j = JSON.parse(r.body || '{}'), at = now(); let n = 0;
-      for (const id of ids) if (j[id] && put(cg[id], +j[id].usd, at)) n++;
+      const at = now(); let n = 0;
+      for (const c of JSON.parse(r.body || '[]')) {
+        if (!cg[c.id] || !put(cg[c.id], +c.current_price, at)) continue;
+        n++;
+        for (const [w, f] of [['h1', '1h'], ['h24', '24h'], ['d7', '7d']]) { const p = c[`price_change_percentage_${f}_in_currency`]; if (p != null && p > -100) putRef(cg[c.id], w, c.current_price / (1 + p / 100), at); }
+      }
       return n > 0;
     }
     const safe = async p => { try { return await p; } catch (e) { return false; } };
@@ -78,11 +100,17 @@
           if (r !== null) { tried = true; main = r; any = any || r; binWait = r ? BIN_MS : Math.min(MAX_WAIT, binWait * 2); }
           binNext = t + binWait - 1000;   // od začátku dotazu, aby pomalá odpověď nepřeskočila další kolo
         }
+        if (t >= refNext) {
+          const r = await safe(fetchRefs(plan().bin));
+          if (r !== null) { any = any || r; refWait = r ? REF_MS : Math.min(MAX_WAIT, refWait * 2); }
+          refNext = t + refWait - 1000;
+        }
         if (t >= cgNext || cgNext === 0) {
           const r = await safe(fetchCg(plan().cg));
           if (r !== null) { tried = true; if (!Object.keys(plan().bin).length) main = r; any = any || r; cgWait = r ? CG_MS : Math.min(MAX_WAIT, cgWait * 2); }
           cgNext = t + cgWait - 1000;
         }
+        L.tried = true;
         if (main) { L.okAt = now(); L.failed = false; } else if (main === false) L.failed = true;
         if (tried) o.onUpdate(any);
       } finally { running = false; }

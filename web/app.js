@@ -160,6 +160,28 @@
   const HM = t => new Date(t).toLocaleTimeString('cs-CZ', { hour: '2-digit', minute: '2-digit' });
   /** kdy platí zobrazená cena: „živě 22:41“ / den poslední denní ceny */
   const PDAY = s => s.liveAt ? 'živě ' + HM(s.liveAt) : DK(s.lastPriceDay);
+  /** změna hodnoty za 1 h / 24 h / 7 dní: dnešní množství × (cena teď − cena tehdy); sym = null → všechny mince a tokeny */
+  function changes(sym) {
+    const parts = [];
+    for (const x of sym ? [sym] : ALL.syms) {
+      const r = ALL.R[x]; if (!r) continue; const p = livePx(x), qty = holdings(x, r.summary);
+      if (qty > 1e-9 && r.summary.priceUsd != null) parts.push({ name: x, qty, usd: r.summary.priceUsd, ref: w => p && LV.ref('px', x, w) });
+    }
+    if (!sym) for (const t of netTokens()) if (!t.hidden && t.val) parts.push({ name: t.sym, qty: t.qty, usd: t.usd, ref: w => LV && t.net === 'ADA' ? LV.ref('tok', t.id.slice(4), w) : null });
+    const out = {}, miss = new Set();
+    for (const w of ['h1', 'h24', 'd7']) {
+      let a = 0, b = 0;
+      for (const x of parts) { const r = x.ref(w); if (r == null) miss.add(x.name); else { a += x.qty * x.usd; b += x.qty * r; } }
+      out[w] = b > 0 ? { usd: a - b, pct: (a - b) / b * 100 } : null;
+    }
+    return { out, miss: Object.values(out).some(Boolean) ? [...miss] : [], any: parts.length > 0 };
+  }
+  function changeCard(sym) {
+    const c = changes(sym); if (!c.any) return '';
+    const cell = (w, lbl) => { const x = c.out[w];
+      return `<div><div class="chg-l">${lbl}</div>${x ? `<div class="chg-v ${CLS(x.usd)}">${SG(x.usd, MU)}</div><div class="small ${CLS(x.usd)}">${SG(x.pct, v => C.fmtN(v, v < 10 ? 2 : 1) + ' %')}</div>` : `<div class="chg-v mut">–</div><div class="small mut">${!LV || !LV.tried ? 'načítám…' : LV.failed ? 'bez připojení' : 'není k dispozici'}</div>`}</div>`; };
+    return `<div class="card chg" title="Dnešní množství × změna ceny. Nákupy, prodeje a pohyb kurzu dolaru v tom období se nepočítají.">${cell('h1', 'Za 1 hodinu')}${cell('h24', 'Za 24 hodin')}${cell('d7', 'Za 7 dní')}${c.miss.length ? `<div class="small mut chg-m">Bez: ${esc(c.miss.slice(0, 6).join(', '))}${c.miss.length > 6 ? ' a další' : ''} (chybí starší cena)</div>` : ''}</div>`;
+  }
   const CALM = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)');
   /** krátké probliknutí změněného čísla: zeleně nahoru, červeně dolů */
   function blink(el, dir) {
@@ -414,7 +436,7 @@
     const usedPct = Math.min(100, s.usedLimit / R.settings.limitCzk * 100);
     let h = '';
     if (isADA() && !state.settings.stakeAddresses.length && !state.imports.length) h += `<div class="warnbox">Začni v <b>Nastavení</b>: zadej stake adresu (stake1…) a nahraj exporty z burz. Pak klikni <b>Aktualizovat</b>.</div>`;
-    h += vPortfolio(s);
+    h += changeCard(SYM) + vPortfolio(s);
     if (SYM === 'BTC') h += taprootCard(false);
     if (SYM === 'ADA' || SYM === 'SOL') h += sigCard(SYM, false);
     h += chartsCard([SYM]);
@@ -1008,7 +1030,7 @@
     const lossTxt = rows.filter(x => x.g && x.g.gain < -0.5).map(x => `${esc(x.sym)} ${SG(x.g.gain, MK)}`).join(', ');
     const gainDonut = gainItems.length && window.Report ? Report.donut(gainItems, { title: 'Zisk podle mince', fmt: v => MK(v), center: tg.n ? SG(tg.gain, MK) : null }) + (lossTxt ? `<div class="small mut">Ve ztrátě (mimo koláč): ${lossTxt}</div>` : '') : '';
     const pcCharts = `<div class="pc-only pc-charts">${chartsCard(rows.map(x => x.sym), allToks.filter(t => !t.hidden), gainDonut)}</div>`;
-    return `${taprootCard(true)}${sigCard('ADA', true)}${sigCard('SOL', true)}${kpis}${pcCharts}<div class="allgrid"><div class="card agport"><h3>Všechny mince – portfolio</h3>${mList}<div class="tw hide-m"><table><tr><th>Mince</th><th class="n">Množství</th><th class="n">Cena</th><th class="n">Hodnota</th><th class="n">Podíl</th><th class="n">Zisk od začátku</th><th class="n">Čistý vklad</th><th class="n" title="Příchozí bez doloženého nákupu – oceněné v den příchodu, do vkladu se nepočítají">Bez nákupu</th><th class="n">> 3 roky</th><th class="n">≤ 3 roky</th><th></th></tr>
+    return `${taprootCard(true)}${sigCard('ADA', true)}${sigCard('SOL', true)}${kpis}${changeCard(null)}${pcCharts}<div class="allgrid"><div class="card agport"><h3>Všechny mince – portfolio</h3>${mList}<div class="tw hide-m"><table><tr><th>Mince</th><th class="n">Množství</th><th class="n">Cena</th><th class="n">Hodnota</th><th class="n">Podíl</th><th class="n">Zisk od začátku</th><th class="n">Čistý vklad</th><th class="n" title="Příchozí bez doloženého nákupu – oceněné v den příchodu, do vkladu se nepočítají">Bez nákupu</th><th class="n">> 3 roky</th><th class="n">≤ 3 roky</th><th></th></tr>
       ${rows.map(x => `<tr><td><b>${esc(x.sym)}</b> <span class="small mut">${esc(x.c.name || '')}</span></td><td class="n">${C.fmtN(x.qty, x.c.dp || 4)}</td><td class="n">${PU(x.s.priceUsd)}</td><td class="n"><b>${MU(x.val)}</b></td><td class="n small">${share(x.val)}</td><td class="n" title="${x.g ? esc(sinceTip(x.g)) : ''}">${x.g && x.g.gain != null ? `${x.g.pct != null ? `<b class="${CLS(x.g.gain)}">${PCT(x.g.pct)}</b><br>` : ''}<span class="small ${CLS(x.g.gain)}">${SG(x.g.gain, MK)}</span>` : '<span class="mut">–</span>'}</td>
         <td class="n">${x.g && Math.abs(x.g.net) > 0.5 ? (x.g.net > 0 ? MK(x.g.net) : `<span class="small">vybráno o ${MK(-x.g.net)} víc</span>`) : '<span class="mut">–</span>'}</td><td class="n mut">${x.g && x.g.invEst > 0.5 ? MK(x.g.invEst) : '–'}</td>
         <td class="n ok">${C.fmtN(x.s.oldAda, x.c.dp || 4)}</td><td class="n warn">${C.fmtN(x.s.youngAda, x.c.dp || 4)}</td><td><button class="btn sec small" data-coin="${esc(x.sym)}">otevřít</button></td></tr>`).join('')}
