@@ -1,0 +1,48 @@
+/* Co je nového – píše se ke KAŽDÉ verzi, jinak se verze nevydá (hlídá release.yml).
+   Odtud se bere popis na GitHubu, lišta s aktualizací i historie v Nastavení.
+   Formát: "## verze (datum)" a pod tím řádky "- …", srozumitelně pro uživatele, bez zpětných apostrofů. */
+window.ZMENY = `
+## 0.6.6 (22. 12. 2026)
+- U nové verze je v liště vidět, co se změnilo – i za verze, které jsi přeskočil
+- Historie změn: Nastavení → O aplikaci → Co je nového
+
+## 0.6.5 (22. 12. 2026)
+- V detailu mince jsou čísla a koláče vždy nahoře, pod nimi Portfolio a kontroly
+- Cena v dolarech na víc desetinných míst, aby byl vidět živý pohyb
+
+## 0.6.4 (22. 12. 2026)
+- Řádek Ceny v Celkovém přehledu – tlačítkem Vybrat si zvolíš mince a tokeny
+
+## 0.6.3 (22. 12. 2026)
+- Zisk nebo ztráta za 1 hodinu, 24 hodin a 7 dní – celkem i u každé mince
+
+## 0.6.2 (22. 12. 2026)
+- Ceny se obnovují každých 10 sekund a změněné číslo problikne zeleně nebo červeně
+
+## 0.6.1 (22. 12. 2026)
+- Živé ceny mincí bez klikání na Aktualizovat (Binance, jinak CoinGecko)
+
+## 0.6.0 (16. 12. 2026)
+- Do appky jde přidat jakákoli mince: Nastavení → Přidat minci
+
+## 0.5.6 (16. 12. 2026)
+- Zkontrolovat teď při nové verzi vyjede nahoru k liště s aktualizací
+
+## 0.5.5 (16. 12. 2026)
+- Minci jde z appky úplně odstranit (Nastavení mince)
+
+## 0.5.4 (16. 12. 2026)
+- Nechtěnou minci jde skrýt z levého menu křížkem
+
+## 0.5.3 (16. 12. 2026)
+- Kontrola podpisů u ADA a SOL: pozná opakované nonce, kterým může uniknout privátní klíč
+
+## 0.5.2 (15. 12. 2026)
+- Aktuální loga mincí
+
+## 0.5.0 (15. 12. 2026)
+- Nové rozvržení na PC s levým menu, skrytí částek okem a časový test na jedné stránce
+
+## 0.4.22 (15. 12. 2026)
+- Kontrola, jestli se tě týká chyba Ledger Taproot, a návod co dělat
+`;

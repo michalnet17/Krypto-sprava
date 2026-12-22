@@ -23,6 +23,14 @@ jobs:
           V=$(grep -oP "VERSION = '\K[0-9.]+" web/core.js)
           echo "v=$V" >> "$GITHUB_OUTPUT"
           if gh release view "v$V" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1; then echo "Verze v$V už je vydaná – přeskakuji."; echo "skip=1" >> "$GITHUB_OUTPUT"; fi
+      - name: Co je nového (web/zmeny.js) – bez popisu změn se nevydává
+        if: steps.ver.outputs.skip != '1'
+        env:
+          V: ${{ steps.ver.outputs.v }}
+        run: |
+          awk -v v="$V" '/^## /{on=($2==v); next} on && /^- /' web/zmeny.js > "$RUNNER_TEMP/zmeny.md"
+          [ -s "$RUNNER_TEMP/zmeny.md" ] || { echo "CHYBA: ve web/zmeny.js chybí popis změn pro verzi $V"; exit 1; }
+          cat "$RUNNER_TEMP/zmeny.md"
       - name: Balíčky pro PC
         if: steps.ver.outputs.skip != '1'
         run: tools/package.sh "${{ steps.ver.outputs.v }}"
@@ -63,4 +71,5 @@ jobs:
           files: |
             dist/*.zip
             dist/*.apk
+          body_path: ${{ runner.temp }}/zmeny.md
           generate_release_notes: true

@@ -533,6 +533,16 @@
   const DONATE_BTC_BUILTIN = 'bc1qhxh9aucufsmh9f7qjwhvrkl9jn3umgzsw7dnwn';
   const donateBtc = () => { const d = state.update && state.update.donateBtc; return d && /^bc1q/.test(d) && C.bech32Valid(d, 'bc') ? d : DONATE_BTC_BUILTIN; };
   const qrImg = (txt, alt) => { try { const q = qrcode(0, 'M'); q.addData(txt); q.make(); return `<div class="donateqr" role="img" aria-label="${esc(alt)}">${q.createSvgTag({ cellSize: 4, margin: 2, scalable: true })}</div>`; } catch (e) { return ''; } };
+  /** web/zmeny.js (místní i stažený text) → [{v, date, items}], nejnovější první */
+  function parseChanges(txt) {
+    const out = [];
+    for (const l of String(txt || '').split(/\r?\n/)) {
+      const h = /^## (\d+\.\d+\.\d+)(?: \(([^)]*)\))?/.exec(l);
+      if (h) out.push({ v: h[1], date: h[2] || '', items: [] }); else if (/^- /.test(l) && out.length) out[out.length - 1].items.push(l.slice(2).trim());
+    }
+    return out.filter(x => x.items.length).sort((a, b) => vnum(b.v) - vnum(a.v));
+  }
+  const changeList = list => list.map(x => `<div class="zm"><b>${esc(x.v)}</b>${x.date ? ` <span class="small mut">${esc(x.date)}</span>` : ''}<ul>${x.items.map(i => `<li>${esc(i)}</li>`).join('')}</ul></div>`).join('');
   async function checkUpdate(force) {
     if (!REPO || state.settings.updateCheck === false) return;
     const u = state.update = state.update || {};
@@ -549,6 +559,11 @@
       }
       const d = await Platform.http('GET', `https://raw.githubusercontent.com/${REPO}/main/donate.json`, null, {});
       if (d.ok && d.status === 200) { try { const j = JSON.parse(d.body || '{}'); const a = String(j.ada || '').trim(), b = String(j.btc || '').trim(); u.donate = C.bech32Valid(a, 'addr') ? a : null; u.donateBtc = /^bc1q/.test(b) && C.bech32Valid(b, 'bc') ? b : null; } catch (e) { /* ponech poslední */ } }
+      if (u.latest && vnum(u.latest) > vnum(C.VERSION)) {   // co přibylo od verze, kterou uživatel má
+        const z = await Platform.http('GET', `https://raw.githubusercontent.com/${REPO}/main/web/zmeny.js`, null, {});
+        const news = z.ok && z.status === 200 ? parseChanges(z.body).filter(x => vnum(x.v) > vnum(C.VERSION) && vnum(x.v) <= vnum(u.latest)) : [];
+        u.news = news.some(x => x.v === u.latest) ? { v: u.latest, list: news.slice(0, 30) } : null;
+      } else u.news = null;
       u.at = Date.now(); await save();
       if (force) status(u.latest && vnum(u.latest) > vnum(C.VERSION) ? `Je dostupná nová verze ${u.latest}.` : `Máš aktuální verzi (${C.VERSION}).`);
     } catch (e) { if (force) status('Kontrola verze selhala: ' + e.message, true); }
@@ -558,10 +573,11 @@
     const bar = document.getElementById('updBar'), u = state.update || {};
     const on = REPO && state.settings.updateCheck !== false && u.latest && vnum(u.latest) > vnum(C.VERSION) && u.dismissed !== u.latest;
     bar.classList.toggle('hidden', !on); if (!on) return;
-    const first = (u.notes || '').split(/\r?\n/).map(x => x.replace(/^[#*\-\s]+/, '').trim()).filter(x => x && !/^full changelog/i.test(x)).slice(0, 3);
-    bar.innerHTML = `<b>Je dostupná nová verze ${esc(u.latest)}</b> (máš ${esc(C.VERSION)})${first.length ? ` – ${esc(first.join(' · '))}` : ''}
+    const first = (u.notes || '').split(/\r?\n/).map(x => x.replace(/^[#*\-\s]+/, '').trim()).filter(x => x && !/full changelog/i.test(x)).slice(0, 5);
+    const news = u.news && u.news.v === u.latest ? u.news.list.filter(x => vnum(x.v) > vnum(C.VERSION)) : first.length ? [{ v: u.latest, items: first }] : [];
+    bar.innerHTML = `<b>Je dostupná nová verze ${esc(u.latest)}</b> (máš ${esc(C.VERSION)})
       ${selfUpd ? `<button class="btn small" id="updInstall">${Platform.isAndroid ? 'Stáhnout a nainstalovat' : 'Aktualizovat teď'}</button> <a class="btn sec small" href="${esc(u.url)}" target="_blank" rel="noopener">Stránka vydání</a>`
-        : `<a class="btn small" href="${esc(u.url)}" target="_blank" rel="noopener">Stáhnout</a>`} <button class="btn sec small" id="updLater">Později</button>`;
+        : `<a class="btn small" href="${esc(u.url)}" target="_blank" rel="noopener">Stáhnout</a>`} <button class="btn sec small" id="updLater">Později</button>${news.length ? `<div class="upd-news"><div class="small"><b>Co je nového</b></div>${changeList(news)}</div>` : ''}`;
   }
   let selfUpd = false, updBusy = false;
   Platform.canSelfUpdate().then(v => { selfUpd = !!v; if (state) showUpdate(); }).catch(() => {});
@@ -1117,7 +1133,8 @@
       <p>Krypto správa <b>${C.VERSION}</b>${REPO ? ` · <a href="https://github.com/${esc(REPO)}" target="_blank" rel="noopener">github.com/${esc(REPO)}</a>` : ''}</p>
       ${REPO ? `<label class="row"><input type="checkbox" id="updChk" ${state.settings.updateCheck !== false ? 'checked' : ''}> Upozornit na novou verzi (nejvýš 1× za hodinu se zeptá GitHubu na číslo poslední verze – nic se neodesílá)</label>
       <div class="row2"><button class="btn sec small" id="reportBug">Nahlásit chybu / nápad</button> <span class="small mut">otevře hlášení na GitHubu s verzí a logem – adresy se automaticky zamaskují</span></div>
-      <div class="row2"><button class="btn sec small" id="updNow">Zkontrolovat teď</button> <span class="small mut">${state.update && state.update.at ? 'naposledy ' + new Date(state.update.at).toLocaleString('cs-CZ') + (state.update.latest ? ' · poslední verze ' + esc(state.update.latest) : '') : ''}</span></div>` : '<p class="small mut">Kontrola nových verzí není v této kopii nastavená.</p>'}</div>
+      <div class="row2"><button class="btn sec small" id="updNow">Zkontrolovat teď</button> <span class="small mut">${state.update && state.update.at ? 'naposledy ' + new Date(state.update.at).toLocaleString('cs-CZ') + (state.update.latest ? ' · poslední verze ' + esc(state.update.latest) : '') : ''}</span></div>` : '<p class="small mut">Kontrola nových verzí není v této kopii nastavená.</p>'}
+      ${window.ZMENY ? `<details><summary>Co je nového</summary>${changeList(parseChanges(window.ZMENY))}</details>` : ''}</div>
     <div class="card" id="donateCard"><h3>Podpořit vývoj</h3>
       <p class="small">Appka je zdarma. Pokud ti pomáhá, můžeš autorovi poslat libovolnou částku <b>ADA</b> nebo <b>BTC</b>:</p>
       <div class="donate">${qrImg(donateAddr(), 'QR kód ADA adresy pro dar')}
