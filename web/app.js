@@ -160,22 +160,34 @@
   const HM = t => new Date(t).toLocaleTimeString('cs-CZ', { hour: '2-digit', minute: '2-digit' });
   /** kdy platí zobrazená cena: „živě 22:41“ / den poslední denní ceny */
   const PDAY = s => s.liveAt ? 'živě ' + HM(s.liveAt) : DK(s.lastPriceDay);
+  const CALM = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)');
+  /** krátké probliknutí změněného čísla: zeleně nahoru, červeně dolů */
+  function blink(el, dir) {
+    if (!el.animate || el.namespaceURI !== 'http://www.w3.org/1999/xhtml' || (CALM && CALM.matches)) return;
+    const c = dir > 0 ? '34,197,94' : '239,68,68', at = o => ({ backgroundColor: `rgba(${c},${o})`, borderRadius: '4px' });
+    el.animate([at(.3), at(0)], { duration: 1300, easing: 'ease-out' });
+  }
   function setHTML(el, html) {
     const t = document.createElement('template'); t.innerHTML = html;
-    if (hideAmt && PCW()) { const box = document.createElement('template').content.ownerDocument.createElement(el.tagName); box.id = el.id; box.appendChild(t.content); maskAmounts(box); Live.patchKids(el, box); }
-    else Live.patchKids(el, t.content);
+    if (hideAmt && PCW()) { const box = document.createElement('template').content.ownerDocument.createElement(el.tagName); box.id = el.id; box.appendChild(t.content); maskAmounts(box); Live.patchKids(el, box, blink); }
+    else Live.patchKids(el, t.content, blink);
   }
   function renderLiveBadge() {
     const el = $('#livePx'); if (!el) return;
-    const on = !!(LV && LV.okAt && !LV.failed && Date.now() - LV.okAt < 100000);
+    const on = !!(LV && LV.okAt && !LV.failed && Date.now() - LV.okAt < 45000);
     el.classList.toggle('hidden', !(LV && LV.okAt)); el.classList.toggle('on', on);
-    if (LV && LV.okAt) { el.textContent = (on ? 'živě ' : 'cena z ') + HM(LV.okAt); el.title = on ? 'Ceny mincí se obnovují samy každých 30 s (kurz Kč podle ČNB je denní)' : 'Živé ceny se teď nedaří načíst – platí poslední známá cena'; }
+    if (LV && LV.okAt) { el.textContent = (on ? 'živě ' : 'cena z ') + new Date(LV.okAt).toLocaleTimeString('cs-CZ'); el.title = on ? 'Ceny mincí se obnovují samy každých 10 s (kurz Kč podle ČNB je denní)' : 'Živé ceny se teď nedaří načíst – platí poslední známá cena'; }
   }
   /** překreslí čísla na místě; ne při aktualizaci, psaní do políčka nebo označeném textu */
   function liveRender(changed) {
     renderLiveBadge();
     if (!changed || busy || !ALL) return;
-    recompute(); renderSide(true);
+    const dot = $('#livePx');   // tečka pípne při každém načtení, i když se cena nehnula
+    if (dot.animate && !(CALM && CALM.matches)) { try { dot.animate([{ boxShadow: '0 0 0 0 rgba(34,197,94,.7)' }, { boxShadow: '0 0 0 7px rgba(34,197,94,0)' }], { duration: 900, easing: 'ease-out', pseudoElement: '::before' }); } catch (e) { /* starší WebView */ } }
+    if (R && C.dayKey(Date.now()) === R.today) {   // stačí přepočítat podle ceny; celý výpočet jen po půlnoci
+      for (const r of new Set([R, ...Object.values(ALL.R)])) C.reprice(r.summary, livePx(r.sym), r.settings);
+    } else recompute();
+    renderSide(true);
     const v = $('#view'), a = document.activeElement, sel = window.getSelection && window.getSelection();
     const typing = a && v.contains(a) && /^(INPUT|TEXTAREA|SELECT)$/.test(a.nodeName);
     const marked = sel && !sel.isCollapsed && sel.anchorNode && v.contains(sel.anchorNode);

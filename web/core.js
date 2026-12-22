@@ -1,7 +1,7 @@
 /* Krypto správa – jádro (čistá logika, bez UI). Běží v prohlížeči i v Node (testy). */
 (function (root) {
   'use strict';
-  const VERSION = '0.6.1';
+  const VERSION = '0.6.2';
   const SHELLEY_EPOCH = 208, SHELLEY_START = 1596059091000, EPOCH_MS = 432000000;
   const DAY = 86400000, HOUR = 3600000;
   const STABLE_USD = new Set(['USD', 'USDT', 'USDC', 'BUSD', 'FDUSD', 'DAI', 'TUSD']);
@@ -391,6 +391,18 @@
     return { adaUsd, adaCzk, fxRate, quoteCzk, lastDay };
   }
 
+  /** souhrn podle aktuální ceny (živé, jinak poslední denní) – mění jen dnešní hodnoty, historie na ceně nezávisí */
+  function reprice(s, live, S) {
+    live = live && live.usd > 0 ? live : null;
+    const priceUsd = live ? live.usd : s.dayUsd, priceCzk = priceUsd != null && s.usdCzk != null ? priceUsd * s.usdCzk : null;
+    let youngSellable = 0; const oldValue = priceCzk != null ? s.oldAda * priceCzk : null;
+    if (priceCzk) {
+      if (S.includeExemptInLimit) youngSellable = oldValue >= s.remaining ? 0 : Math.min(s.youngAda, (s.remaining - oldValue) / priceCzk);
+      else youngSellable = Math.min(s.youngAda, s.remaining / priceCzk);
+    }
+    return Object.assign(s, { priceUsd, priceCzk, liveAt: live ? live.at : null, valueCzk: priceCzk != null ? s.total * priceCzk : null, oldValue, youngValue: priceCzk != null ? s.youngAda * priceCzk : null, limitAda: priceCzk ? s.remaining / priceCzk : null, youngSellable, freeTotal: s.oldAda + youngSellable });
+  }
+
   /* ---------------- hlavní výpočet ---------------- */
   function compute(input) {
     const { importEvents = [], chain = {}, prices = {}, settings = {}, overrides = {}, balances = {} } = input;
@@ -674,18 +686,11 @@
     const sum = (a, f) => a.reduce((s, x) => s + f(x), 0);
     const total = sum(open, l => l.ada), oldAda = sum(open.filter(l => l.exempt), l => l.ada), youngAda = total - oldAda;
     const lastPriceDay = PA.lastDay();
-    const live = input.live && input.live.usd > 0 ? input.live : null;   // živá cena – jen pro aktuální hodnotu, ne pro historii
-    const priceUsd = live ? live.usd : lastPriceDay ? PA.adaUsd(lastPriceDay) : null;
+    const dayUsd = lastPriceDay ? PA.adaUsd(lastPriceDay) : null;
     const usdCzk = PA.fxRate('USD', today), eurCzk = PA.fxRate('EUR', today);
-    const priceCzk = priceUsd != null && usdCzk != null ? priceUsd * usdCzk : null;
     const cy = +today.slice(0, 4), yNow = years[cy];
     const used100 = yNow.limitBase;
     const remaining = Math.max(0, S.limitCzk - used100);
-    let youngSellable = 0, oldValue = priceCzk != null ? oldAda * priceCzk : null;
-    if (priceCzk) {
-      if (S.includeExemptInLimit) youngSellable = oldValue >= remaining ? 0 : Math.min(youngAda, (remaining - oldValue) / priceCzk);
-      else youngSellable = Math.min(youngAda, remaining / priceCzk);
-    }
     // uvolňování po měsících (další 3 roky)
     const unlock = {};
     for (const l of open.filter(l => !l.exempt)) { const m = l.exemptFrom.slice(0, 7); unlock[m] = (unlock[m] || 0) + l.ada; }
@@ -735,7 +740,7 @@
     if (disc.length && SYM === 'ADA') warnings.push({ type: 'wallet', text: `Nalezeno ${disc.length} dalších peněženek, kam šly výběry z burz – přidej je v Nastavení, ať je portfolio kompletní.` });
     return {
       version: VERSION, today, settings: S, events: evs.sort((a, b) => b.date - a.date), lots: open, allLots: lots, sales, years, warnings, unmatched, discovered: disc, destinations, sym: SYM, dp: DP, minAmt: MINAMT,
-      summary: { total, oldAda, youngAda, priceUsd, priceCzk, usdCzk, eurCzk, lastPriceDay, liveAt: live ? live.at : null, valueCzk: priceCzk != null ? total * priceCzk : null, oldValue, youngValue: priceCzk != null ? youngAda * priceCzk : null, year: cy, usedLimit: used100, remaining, limitAda: priceCzk ? remaining / priceCzk : null, youngSellable, freeTotal: oldAda + youngSellable, unlock, avgHeldDays: avgHeld, exchanges: exch, chainBalance: chainBal, actual, gap, shortfall }
+      summary: reprice({ total, oldAda, youngAda, dayUsd, usdCzk, eurCzk, lastPriceDay, year: cy, usedLimit: used100, remaining, unlock, avgHeldDays: avgHeld, exchanges: exch, chainBalance: chainBal, actual, gap, shortfall }, input.live, S)
     };
   }
 
@@ -886,7 +891,7 @@
     return { name, amount: fmtN(qty / Math.pow(10, d), d ? Math.min(d, 4) : 0) };
   }
 
-  const API = { VERSION, tokenLabel, tokenParts, tokenLots, epochStart, dayKey, dayToMs, addDays, addYears, exemptFrom, daysBetween, parseDate, parseNum, parseCSV, importFile, mergeImports, chainEvents, priceApi, compute, parseKlines, parseCnbYear, reduceTx, normRewards, bech32Valid, stakeFromAddress, b32decode, fmtN };
+  const API = { VERSION, reprice, tokenLabel, tokenParts, tokenLots, epochStart, dayKey, dayToMs, addDays, addYears, exemptFrom, daysBetween, parseDate, parseNum, parseCSV, importFile, mergeImports, chainEvents, priceApi, compute, parseKlines, parseCnbYear, reduceTx, normRewards, bech32Valid, stakeFromAddress, b32decode, fmtN };
   if (typeof module !== 'undefined' && module.exports) module.exports = API;
   root.AdaCore = API;
 })(typeof window !== 'undefined' ? window : globalThis);

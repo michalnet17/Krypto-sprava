@@ -1,8 +1,8 @@
-/* Živé ceny: Binance (jeden dotaz pro všechny mince, 30 s) a CoinGecko (mince a tokeny mimo Binance, 2 min).
+/* Živé ceny: Binance (jeden dotaz pro všechny mince, 10 s) a CoinGecko (mince a tokeny mimo Binance, 2 min).
    Ceny jsou jen v paměti – do stavu se neukládají, takže nemění historii, daně ani synchronizaci PC ↔ mobil. */
 (function (root) {
   'use strict';
-  const BIN_MS = 30000, CG_MS = 120000, MAX_WAIT = 600000, BAD_MS = 6 * 3600000;
+  const BIN_MS = 10000, CG_MS = 120000, MAX_WAIT = 600000, BAD_MS = 6 * 3600000;
   const HOSTS = ['https://data-api.binance.vision', 'https://api.binance.com'];
   /* tokeny Cardana, které mají pár i na Binance – podle policy ID, ne podle tickeru (ticker si může dát kdokoli) */
   const BIN_TOKENS = { '0691b2fecca1ac4f53cb6dfb00b7013e561d1f34403b957cbb5af1fa.4e49474854': 'NIGHT' };
@@ -97,21 +97,32 @@
     return L;
   }
 
-  /** přepíše obsah prvku na místě: mění jen texty a atributy, které se liší (zůstane posun, rozbalené části i najetí myší) */
-  function patch(a, b) {
+  /** přepíše obsah prvku na místě: mění jen texty a atributy, které se liší (zůstane posun, rozbalené části i najetí myší);
+      onNum(prvek, 1 | −1) se zavolá u textu, ve kterém číslo vzrostlo / kleslo */
+  function patch(a, b, onNum) {
     for (const at of [...a.attributes]) if (!b.hasAttribute(at.name) && at.name !== 'open') a.removeAttribute(at.name);
     for (const at of [...b.attributes]) if (a.getAttribute(at.name) !== at.value && at.name !== 'open') a.setAttribute(at.name, at.value);
-    patchKids(a, b);
+    patchKids(a, b, onNum);
   }
-  function patchKids(a, b) {
+  const NUMRE = /([−-]?)(\d[\d\u00a0\u202f ]*(?:,\d+)?)/g, TIME = /\d{1,2}:\d{2}(:\d{2})?/g;
+  const nums = t => [...t.replace(TIME, '').matchAll(NUMRE)].map(m => (m[1] ? -1 : 1) * parseFloat(m[2].replace(/[^\d,]/g, '').replace(',', '.')));
+  /** kam se číslo pohnulo: 1 / −1 / 0 (stejné, jiný popisek, jen čas, nebo podíl v % – ten se hýbe i kvůli jiným mincím) */
+  function moved(x, y) {
+    const word = t => t.replace(TIME, '').replace(/[\d\u00a0\u202f ,+−-]/g, '');
+    if (word(x) !== word(y) || /^\s*\d[\d,]*\s*%\s*$/.test(y)) return 0;
+    const p = nums(x), q = nums(y);
+    for (let i = 0; i < p.length; i++) if (p[i] !== q[i]) return q[i] > p[i] ? 1 : -1;
+    return 0;
+  }
+  function patchKids(a, b, onNum) {
     const A = [...a.childNodes], B = [...b.childNodes];
     for (let i = 0; i < B.length; i++) {
       const x = A[i], y = B[i];
       if (!x) { a.appendChild(document.importNode(y, true)); continue; }
-      if (x.nodeType === 3 && y.nodeType === 3) { if (x.nodeValue !== y.nodeValue) x.nodeValue = y.nodeValue; continue; }
+      if (x.nodeType === 3 && y.nodeType === 3) { if (x.nodeValue !== y.nodeValue) { const d = onNum ? moved(x.nodeValue, y.nodeValue) : 0; x.nodeValue = y.nodeValue; if (d) onNum(a, d); } continue; }
       if (x.nodeType === 1 && y.nodeType === 1) {
-        if (x.nodeName === y.nodeName) { patch(x, y); continue; }
-        // logo, které se nenačetlo, už je nahrazené písmenem – nezkoušet ho znovu každých 30 s
+        if (x.nodeName === y.nodeName) { patch(x, y, onNum); continue; }
+        // logo, které se nenačetlo, už je nahrazené písmenem – nezkoušet ho znovu při každé obnově
         if (y.nodeName === 'IMG' && x.nodeName === 'SPAN' && /\b(ic|tlogo)\b/.test(x.className)) continue;
       }
       a.replaceChild(document.importNode(y, true), x);
@@ -119,7 +130,7 @@
     for (let i = B.length; i < A.length; i++) a.removeChild(A[i]);
   }
 
-  const API = { create, patchKids, BIN_TOKENS };
+  const API = { create, patchKids, moved, BIN_TOKENS };
   if (typeof module !== 'undefined' && module.exports) module.exports = API;
   root.Live = API;
 })(typeof window !== 'undefined' ? window : globalThis);
