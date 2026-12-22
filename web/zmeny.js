@@ -2,6 +2,10 @@
    Odtud se bere popis na GitHubu, lišta s aktualizací i historie v Nastavení.
    Formát: "## verze (datum)" a pod tím řádky "- …", srozumitelně pro uživatele, bez zpětných apostrofů. */
 window.ZMENY = `
+## 0.6.7 (22. 12. 2026)
+- Zisk nebo ztráta za 1 h, 24 h a 7 dní i dole v tabulce u každé mince a tokenu
+- Ceny jsou v samostatných rámečcích jako Hodnota portfolia
+
 ## 0.6.6 (22. 12. 2026)
 - U nové verze je v liště vidět, co se změnilo – i za verze, které jsi přeskočil
 - Historie změn: Nastavení → O aplikaci → Co je nového
