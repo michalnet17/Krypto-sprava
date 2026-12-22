@@ -43,11 +43,13 @@
   };
   /** množství ADA -> hodnota ve zvolené měně */
   /** jednotková cena (může být i zlomek haléře/centu) */
+  const pDec = v => v >= 100 ? 2 : v >= 1 ? 3 : v >= 0.01 ? 4 : 6;   // desetinná místa podle velikosti ceny
+  const PUS = usd => usd == null || !isFinite(usd) ? '–' : '$' + C.fmtN(usd, pDec(usd));
   const PU = usd => {
     if (usd == null || !isFinite(usd)) return '–';
     const cur = CUR(), r = RATES();
     const v = cur === 'USD' ? usd : !r.usd ? null : cur === 'EUR' ? (r.eur ? usd * r.usd / r.eur : null) : usd * r.usd; if (v == null) return '–';
-    const d = v >= 100 ? 2 : v >= 1 ? 3 : v >= 0.01 ? 4 : 6;
+    const d = pDec(v);
     return cur === 'USD' ? '$' + C.fmtN(v, d) : C.fmtN(v, d) + (cur === 'EUR' ? ' €' : ' Kč');
   };
   const MA = ada => (R && R.summary.priceUsd != null) ? MU(ada * R.summary.priceUsd) : '–';
@@ -461,16 +463,8 @@
     const usedPct = Math.min(100, s.usedLimit / R.settings.limitCzk * 100);
     let h = '';
     if (isADA() && !state.settings.stakeAddresses.length && !state.imports.length) h += `<div class="warnbox">Začni v <b>Nastavení</b>: zadej stake adresu (stake1…) a nahraj exporty z burz. Pak klikni <b>Aktualizovat</b>.</div>`;
-    h += changeCard(SYM) + vPortfolio(s);
-    if (SYM === 'BTC') h += taprootCard(false);
-    if (SYM === 'ADA' || SYM === 'SOL') h += sigCard(SYM, false);
-    h += chartsCard([SYM]);
-    // informativní upozornění k pohybům patří do záložky Pohyby; na Přehledu jen když evidence nesedí
-    h += R.warnings.filter(w => w.type !== 'wallet' && (!INFO_W.has(w.type) || !evOk())).map(w => `<div class="warnbox">⚠ ${esc(w.text)}</div>`).join('');
-    // nalezené peněženky: na Přehledu jen když evidence nesedí (jinak jen v Pohybech)
-    if (!evOk() && discList().length) h += `<div class="warnbox">⚠ Nalezeno ${discList().length} dalších peněženek, kam šly výběry z burz – může to vysvětlovat rozdíl. Podrobnosti v záložce <b>Pohyby</b>.</div>`;
-    h += `<div class="grid">
-      <div class="card kpi"><h3>Celkem ${SYM}</h3><div class="v">${N(s.total)} ${SY}</div><div class="s">${MA(s.total)}</div><div class="s">cena ${U(s.priceUsd)} / ${s.priceCzk != null ? N(s.priceCzk, 2) + ' Kč' : '–'} (${PDAY(s)})</div></div>
+    const kpis = `<div class="grid">
+      <div class="card kpi"><h3>Celkem ${SYM}</h3><div class="v">${N(s.total)} ${SY}</div><div class="s">${MA(s.total)}</div><div class="s">cena ${PUS(s.priceUsd)} / ${s.priceCzk != null ? N(s.priceCzk, 2) + ' Kč' : '–'} (${PDAY(s)})</div></div>
       <div class="card kpi"><h3>Drženo déle než 3 roky</h3><div class="v ok">${N(s.oldAda)} ${SY}</div><div class="s">osvobozeno časovým testem · ${MA(s.oldAda)}</div></div>
       <div class="card kpi"><h3>Drženo kratší dobu</h3><div class="v warn">${N(s.youngAda)} ${SY}</div><div class="s">${MA(s.youngAda)} · průměrná doba držení všeho ${N(s.avgHeldDays / 365.25, 1)} roku</div></div>
       ${(() => { const g = sinceStart(SYM); if (!g || g.gain == null || (g.inv < 0.5 && g.proceeds < 0.5 && !g.value)) return '';
@@ -478,6 +472,14 @@
           <div class="s">${g.pct != null ? SG(g.gain, MK) + (netTxt(g) ? ' · ' : '') : ''}${netTxt(g)}</div><div class="s" title="${esc(sinceTip(g))}">nákupy ${MK(g.buys)}${g.proceeds > 0.5 ? ' − prodeje ' + MK(g.proceeds) : ''} · dnes ${MK(g.value)}${rewTot.n ? ' · staking zdarma' : ''}</div>${estTxt(g) ? `<div class="s mut">${estTxt(g)} (cena v den příchodu, do vkladu se nepočítá)</div>` : ''}${g.noPrice ? `<div class="s warn">${g.noPrice}× nákup bez ceny – dej Aktualizovat</div>` : ''}${g.pct == null && g.buys < 0.5 ? '<div class="s mut">bez nákupů – % nejde spočítat</div>' : ''}</div>`; })()}
       ${rewTot.n ? '' : '<!--'}<div class="card kpi"><h3>Staking celkem</h3><div class="v">${N(rewTot.ada)} ${SY}</div><div class="s">${rewTot.n} odměn · ${CUR() === 'USD' ? U(rewTot.usd) : CUR() === 'EUR' ? E(rewTot.eur) : K(rewTot.czk)} (v den připsání)</div></div>${rewTot.n ? '' : '-->'}
     </div>`;
+    // pořadí: nejdřív čísla a koláče, pak podrobnosti; bezpečnostní karta jde úplně nahoru jen při nálezu
+    const sec = SYM === 'BTC' ? taprootCard(false) : SYM === 'ADA' || SYM === 'SOL' ? sigCard(SYM, false) : '', alarm = /class="pill bad"/.test(sec);
+    h += (alarm ? sec : '') + kpis + changeCard(SYM) + chartsCard([SYM]);
+    // informativní upozornění k pohybům patří do záložky Pohyby; na Přehledu jen když evidence nesedí
+    h += R.warnings.filter(w => w.type !== 'wallet' && (!INFO_W.has(w.type) || !evOk())).map(w => `<div class="warnbox">⚠ ${esc(w.text)}</div>`).join('');
+    // nalezené peněženky: na Přehledu jen když evidence nesedí (jinak jen v Pohybech)
+    if (!evOk() && discList().length) h += `<div class="warnbox">⚠ Nalezeno ${discList().length} dalších peněženek, kam šly výběry z burz – může to vysvětlovat rozdíl. Podrobnosti v záložce <b>Pohyby</b>.</div>`;
+    h += vPortfolio(s) + (alarm ? '' : sec);
     h += `<div class="card"><h3>Rok ${s.year}: kolik můžeš prodat bez daně</h3>
       <div class="row2">Příjmy z prodejů krypta letos (pro limit): <b>${K(s.usedLimit)}</b> z ${K(R.settings.limitCzk)}</div>
       <div class="bar"><div style="width:${usedPct}%;background:${usedPct >= 100 ? 'var(--bad)' : 'var(--acc)'}"></div></div>
@@ -788,7 +790,7 @@
       ${ch.assets ? `<details style="margin-top:8px" ${list.length && list.length <= 10 ? 'open' : ''}><summary><b>Tokeny: ${list.length}</b>${nftCount ? ` · NFT: ${nftCount}` : ''}</summary>
         ${list.length ? `<div class="tw" style="max-height:360px"><table><tr><th>Token</th><th class="n">Množství</th><th class="n">Cena</th><th class="n">Hodnota</th><th>3 roky (bez daně)</th><th class="hide-m"></th></tr>${tokRows}</table></div>
         <div class="small mut">Ceny tokenů: CoinGecko (USD, přepočet na Kč kurzem ČNB). Token bez ceny CoinGecko nezná. Časový test u tokenů: FIFO podle data, kdy token přišel (swap, airdrop). Výměnu tokenu vydavatelem (např. WMT → WMTX, stejné množství v jedné transakci) appka pozná a ponechá původní data nabytí.${state.tokenPrices ? '' : ' Ceny se načtou po Aktualizovat.'}</div>` : '<span class="mut small">Žádné tokeny.</span>'}</details>` : '<div class="small mut" style="margin-top:6px">Tokeny se načtou po Aktualizovat.</div>'}
-      <div class="small mut" style="margin-top:6px">Cena ${SYM} ${U(s.priceUsd)} / ${s.priceCzk != null ? N(s.priceCzk, 2) + ' Kč' : '–'} (${PDAY(s)}) · zobrazeno v ${CURL[CUR()]}</div></div>`;
+      <div class="small mut" style="margin-top:6px">Cena ${SYM} ${PUS(s.priceUsd)} / ${s.priceCzk != null ? N(s.priceCzk, 2) + ' Kč' : '–'} (${PDAY(s)}) · zobrazeno v ${CURL[CUR()]}</div></div>`;
   }
 
   // logo se nenačetlo -> další zdroj, nakonec písmena
