@@ -62,7 +62,7 @@ jobs:
       - name: Kontrola osobních dat v balíčcích a APK
         if: steps.ver.outputs.skip != '1'
         run: bash tools/check-private.sh dist
-      - uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2
+      - uses: softprops/action-gh-release@76df9a0d4636bcedaa4271df5a97749b18adabf5 # v3.0.6
         if: steps.ver.outputs.skip != '1'
         with:
           tag_name: v${{ steps.ver.outputs.v }}
