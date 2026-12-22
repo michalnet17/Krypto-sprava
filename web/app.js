@@ -227,24 +227,51 @@
   let drag = null;
   const shownTiles = () => [...document.querySelectorAll('.pt-row .pt')].map(e => e.dataset.pk);
   async function saveTiles(ks) { state.settings.priceTiles = ks.concat(tileKeys().filter(k => !ks.includes(k))); await save(); render(); }
+  const calm = () => !!(CALM && CALM.matches);
   document.addEventListener('pointerdown', e => {
-    const el = e.target.closest && e.target.closest('.pt-row .pt'); if (!el || e.button || e.target.closest('button') || (e.pointerType !== 'mouse' && !ui.pt)) return;
-    drag = { el, id: e.pointerId, x: e.clientX, y: e.clientY, on: false };
+    const el = e.target.closest && e.target.closest('.pt-row .pt'); if (drag || !el || e.button || e.target.closest('button') || (e.pointerType !== 'mouse' && !ui.pt)) return;
+    drag = { el, id: e.pointerId, x: e.clientX, y: e.clientY, sx: e.clientX, sy: e.clientY, on: false };
   });
   document.addEventListener('pointermove', e => {
-    if (!drag || e.pointerId !== drag.id) return;
-    if (!drag.on) {
-      if (Math.hypot(e.clientX - drag.x, e.clientY - drag.y) < 7) return;
-      drag.on = true; drag.el.classList.add('drag'); try { drag.el.setPointerCapture(e.pointerId); } catch (x) { /* nic */ }
-    }
-    e.preventDefault();
-    const at = document.elementFromPoint(e.clientX, e.clientY), to = at && at.closest('.pt-row .pt'); if (!to || to === drag.el) return;
-    const all = [...to.parentNode.children]; to.parentNode.insertBefore(drag.el, all.indexOf(drag.el) < all.indexOf(to) ? to.nextSibling : to);
+    const d = drag; if (!d || d.done || e.pointerId !== d.id) return;
+    d.x = e.clientX; d.y = e.clientY;
+    if (d.on || Math.hypot(d.x - d.sx, d.y - d.sy) < 6) return;
+    // zvednutí: celý rámeček letí za myší, na místě zůstane prázdný obrys
+    const r = d.el.getBoundingClientRect(), g = d.ghost = d.el.cloneNode(true);
+    d.on = true; d.dx = d.sx - r.left; d.dy = d.sy - r.top; d.px = r.left; d.py = r.top; d.rot = 0; d.up = 0;
+    g.removeAttribute('data-pk'); g.classList.add('pt-ghost'); g.setAttribute('aria-hidden', 'true');
+    Object.assign(g.style, { width: r.width + 'px', height: r.height + 'px', transformOrigin: `${d.dx}px ${d.dy}px` });
+    document.body.appendChild(g); d.el.classList.add('hole'); document.documentElement.classList.add('dragging');
+    try { d.el.setPointerCapture(e.pointerId); } catch (x) { /* nic */ }
+    const frame = () => { if (!d.on || d.done) return; dragFrame(d); requestAnimationFrame(frame); };
+    frame();
   });
+  /** jeden snímek tažení: rámeček plynule dobíhá myš a naklání se podle rychlosti; ostatní se rozestoupí */
+  function dragFrame(d) {
+    const tx = d.x - d.dx, ty = d.y - d.dy, k = calm() ? 1 : .32, vx = (tx - d.px) * k;
+    d.px += vx; d.py += (ty - d.py) * k; d.up += (1 - d.up) * .25;
+    const want = calm() ? 0 : Math.max(-9, Math.min(9, vx * .55)); d.rot += (want - d.rot) * .18;
+    d.ghost.style.transform = `translate(${d.px}px, ${d.py}px) rotate(${d.rot.toFixed(2)}deg) scale(${(1 + .05 * d.up).toFixed(3)})`;
+    const row = d.el.parentNode; if (!row) return;
+    const R0 = row.getBoundingClientRect(), ox = R0.left - row.offsetLeft, oy = R0.top - row.offsetTop, all = [...row.children];
+    const to = all.find(c => c !== d.el && d.x >= ox + c.offsetLeft && d.x <= ox + c.offsetLeft + c.offsetWidth && d.y >= oy + c.offsetTop && d.y <= oy + c.offsetTop + c.offsetHeight);
+    if (!to) return;
+    const was = all.map(c => { const q = c.getBoundingClientRect(); return [c, q.left, q.top]; });
+    row.insertBefore(d.el, all.indexOf(d.el) < all.indexOf(to) ? to.nextSibling : to);
+    if (calm() || !to.animate) return;
+    for (const [c, l, t] of was) {
+      for (const an of c.getAnimations()) if (an.id === 'pt-move') an.cancel();
+      const q = c.getBoundingClientRect(); if (Math.abs(q.left - l) + Math.abs(q.top - t) < 1) continue;
+      c.animate([{ transform: `translate(${l - q.left}px, ${t - q.top}px)` }, { transform: 'none' }], { id: 'pt-move', duration: 260, easing: 'cubic-bezier(.2,.8,.2,1)' });
+    }
+  }
   const dragEnd = ok => e => {
-    if (!drag || e.pointerId !== drag.id) return;
-    const d = drag; drag = null; d.el.classList.remove('drag'); if (!d.on) return;
-    if (ok) saveTiles(shownTiles()); else render();
+    const d = drag; if (!d || d.done || e.pointerId !== d.id) return;
+    if (!d.on) { drag = null; return; }
+    d.done = true; const r = d.el.getBoundingClientRect(), ks = shownTiles(), ms = calm() || !d.ghost.animate ? 0 : 220;
+    // položení: rámeček dosedne na své místo
+    if (ms) d.ghost.animate([{ transform: d.ghost.style.transform }, { transform: `translate(${r.left}px, ${r.top}px) rotate(0deg) scale(1)` }], { duration: ms, easing: 'cubic-bezier(.3,1.3,.5,1)', fill: 'forwards' });
+    setTimeout(() => { drag = null; d.ghost.remove(); document.documentElement.classList.remove('dragging'); d.el.classList.remove('hole'); if (ok) saveTiles(ks); else render(); }, ms);
   };
   document.addEventListener('pointerup', dragEnd(true)); document.addEventListener('pointercancel', dragEnd(false));
   const CALM = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)');

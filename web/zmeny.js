@@ -2,6 +2,9 @@
    Odtud se bere popis na GitHubu, lišta s aktualizací i historie v Nastavení.
    Formát: "## verze (datum)" a pod tím řádky "- …", srozumitelně pro uživatele, bez zpětných apostrofů. */
 window.ZMENY = `
+## 0.6.9 (22. 12. 2026)
+- Hezčí přesouvání okének s cenami: celý rámeček se zvedne, letí za myší a ostatní se plynule rozestoupí
+
 ## 0.6.8 (22. 12. 2026)
 - Okénka s cenami jde přesouvat: myší kdykoli, v mobilu po klepnutí na Vybrat (prstem nebo šipkami)
 
