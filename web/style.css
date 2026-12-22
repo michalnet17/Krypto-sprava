@@ -189,3 +189,7 @@ img.ic.cimg { padding:0; background:none; border-radius:50%; box-shadow:0 0 0 1p
 .side-x:hover { color:var(--fg); background:var(--line); }
 .side-row:hover .side-x, .side-x:focus-visible { display:block; } .side-row:hover .side-i .v { visibility:hidden; }
 .updbar.flash { box-shadow:0 0 0 3px var(--acc); transition:box-shadow .3s; }
+.livepx { display:inline-flex; align-items:center; gap:5px; margin-left:6px; color:var(--mut); font-size:12px; font-weight:400; white-space:nowrap; vertical-align:middle; }
+.livepx.hidden { display:none; }
+.livepx::before { content:''; width:7px; height:7px; border-radius:50%; background:var(--mut); }
+.livepx.on::before { background:var(--ok); }

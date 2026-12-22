@@ -1,4 +1,4 @@
-Krypto sprava 0.6.0 - prehled ADA, BTC, ETH, SOL a dalsich, staking a dane (CZ)
+Krypto sprava 0.6.1 - prehled ADA, BTC, ETH, SOL a dalsich, staking a dane (CZ)
 =============================================================================
 
 Windows
@@ -11,6 +11,7 @@ Windows
    i prekryvajici se - duplicity se vyradi).
 4) Aktualizovat - stahne transakce a odmeny z blockchainu (Koios), ceny ADA/USD
    (Binance) a kurzy CNB. Dalsi aktualizace stahuje jen nove veci.
+   Ceny minci se pak obnovuji samy kazdych 30 s (Binance / CoinGecko), dokud je appka otevrena.
 Data: data\state.json (+ .bak), exporty CSV: slozka exporty\
 
 Linux
@@ -33,7 +34,7 @@ PDF zprava: Export -> PDF otevre zpravu v prohlizeci -> "Ulozit jako PDF" (vsech
 
 Android
 -------
-BUILD-APK.bat -> files\KryptoSprava-0.6.0-debug.apk (Gradle wrapper se zkopiruje ze slozky
+BUILD-APK.bat -> files\KryptoSprava-0.6.1-debug.apk (Gradle wrapper se zkopiruje ze slozky
 v promenne GRADLE_WRAPPER_FROM, SDK z %LOCALAPPDATA%\Android\Sdk, platforma 35). Jednodussi: GitHub Actions.
 Exporty CSV z telefonu jdou do Stazene soubory/Krypto-sprava.
 Data PC a telefonu jsou oddelena - prenos: Synchronizace (nize) nebo Nastaveni -> Zaloha (JSON) -> Obnovit.

@@ -149,6 +149,40 @@
     const cd = CD(sym), red = cd.chain && Chains.REDUCE[sym] ? Chains.REDUCE[sym](cd.chain) : { chain: { txs: {}, rewards: [] }, outDest: {} };
     return { chain: red.chain, outDest: red.outDest, custodial: red.custodial || [], bal: cd.chain && cd.chain.balance != null ? cd.chain.balance + (red.balAdj || 0) : null };
   }
+  /* ---------- živé ceny (web/live.js) ---------- */
+  let LV = null;
+  /** živá cena mince; po ruční aktualizaci neplatí, pokud je starší než ta aktualizace */
+  function livePx(sym) {
+    const p = LV && LV.px[sym]; if (!p) return null;
+    const cd = (state.coinData || {})[sym], syncAt = Math.max(state.lastSync || 0, (cd && cd.lastSync) || 0);
+    return p.at >= syncAt - 120000 ? p : null;
+  }
+  const HM = t => new Date(t).toLocaleTimeString('cs-CZ', { hour: '2-digit', minute: '2-digit' });
+  /** kdy platí zobrazená cena: „živě 22:41“ / den poslední denní ceny */
+  const PDAY = s => s.liveAt ? 'živě ' + HM(s.liveAt) : DK(s.lastPriceDay);
+  function setHTML(el, html) {
+    const t = document.createElement('template'); t.innerHTML = html;
+    if (hideAmt && PCW()) { const box = document.createElement('template').content.ownerDocument.createElement(el.tagName); box.id = el.id; box.appendChild(t.content); maskAmounts(box); Live.patchKids(el, box); }
+    else Live.patchKids(el, t.content);
+  }
+  function renderLiveBadge() {
+    const el = $('#livePx'); if (!el) return;
+    const on = !!(LV && LV.okAt && !LV.failed && Date.now() - LV.okAt < 100000);
+    el.classList.toggle('hidden', !(LV && LV.okAt)); el.classList.toggle('on', on);
+    if (LV && LV.okAt) { el.textContent = (on ? 'živě ' : 'cena z ') + HM(LV.okAt); el.title = on ? 'Ceny mincí se obnovují samy každých 30 s (kurz Kč podle ČNB je denní)' : 'Živé ceny se teď nedaří načíst – platí poslední známá cena'; }
+  }
+  /** překreslí čísla na místě; ne při aktualizaci, psaní do políčka nebo označeném textu */
+  function liveRender(changed) {
+    renderLiveBadge();
+    if (!changed || busy || !ALL) return;
+    recompute(); renderSide(true);
+    const v = $('#view'), a = document.activeElement, sel = window.getSelection && window.getSelection();
+    const typing = a && v.contains(a) && /^(INPUT|TEXTAREA|SELECT)$/.test(a.nodeName);
+    const marked = sel && !sel.isCollapsed && sel.anchorNode && v.contains(sel.anchorNode);
+    if (tab === 'nastaveni' || typing || marked) return;
+    setHTML(v, viewFn()());
+  }
+
   function computeCoin(sym, otherIncome) {
     const c = COINS[sym] || {}, merged = importEventsFor(sym), chn = chainFor(sym);
     const prices = sym === 'ADA' ? (state.prices || {}) : { ada_usd: (state.prices && state.prices.coins && state.prices.coins[sym]) || {}, cnb: (state.prices || {}).cnb || {} };
@@ -156,7 +190,7 @@
     const res = C.compute({
       importEvents: merged.events, chain: chn.chain, prices, settings, overrides: sym === 'ADA' ? state.overrides : CD(sym).overrides,
       discoveredNet: sym === 'ADA' ? (state.discoveredNet || {}) : {}, outDest: chn.outDest,
-      balances: { chainTotal: chn.bal }, sym, dp: c.dp != null ? c.dp : 4, minAmt: c.minAmt != null ? c.minAmt : 0, gapTol: c.gapTol != null ? c.gapTol : 0.001
+      balances: { chainTotal: chn.bal }, live: livePx(sym), sym, dp: c.dp != null ? c.dp : 4, minAmt: c.minAmt != null ? c.minAmt : 0, gapTol: c.gapTol != null ? c.gapTol : 0.001
     });
     res.duplicates = merged.duplicates;
     res.custodial = chn.custodial || [];
@@ -272,7 +306,7 @@
   const coinIc = sym => COIN_SVG.includes(sym) ? `<img class="ic cimg" src="coins/${sym.toLowerCase()}.svg" alt="" width="22" height="22">` : (COINS[sym] || {}).img ? `<img class="ic cimg" src="${esc(COINS[sym].img)}" alt="" width="22" height="22" referrerpolicy="no-referrer" onerror="this.replaceWith(Object.assign(document.createElement('span'),{className:'ic',textContent:'${esc(sym.slice(0, 1))}',style:'background:#64748b'}))">` : `<span class="ic" style="background:${CCOL[sym] || '#64748b'}">${esc(ICON[sym] || sym.slice(0, 1))}</span>`;
   let hideAmt = false; try { hideAmt = localStorage.getItem('ks-hide') === '1'; } catch (e) { /* nic */ }
   function coinValUsd(sym) { const r = ALL && ALL.R[sym]; if (!r) return null; const s = r.summary; return s.priceUsd != null ? holdings(sym, s) * s.priceUsd : null; }
-  function renderSide() {
+  function renderSide(inPlace) {
     const el = $('#side'); if (!el) return;
     const allMode = SYM === 'ALL', on = (sym, tb) => (sym === 'ALL' ? allMode : SYM === sym) && (!tb || tb === tab) ? ' on' : '';
     const hid = state.settings.hiddenCoins || [];
@@ -280,7 +314,7 @@
     const rest = Object.keys(COINS).filter(x => !have.includes(x));
     const near = ALL.syms.reduce((a, sym) => a + (ALL.R[sym].lots || []).filter(l => !l.exempt && l.daysToExempt <= 90).length, 0);
     const hasRw = ALL.R.ADA && ALL.R.ADA.events.some(e => e.rk === 'reward');
-    el.innerHTML = `<div class="side-b"><img src="logo.svg" alt=""> Krypto správa</div>
+    const html = `<div class="side-b"><img src="logo.svg" alt=""> Krypto správa</div>
       <button class="side-i${allMode && tab === 'prehled' ? ' on' : ''}" data-side="ALL:prehled"><span class="l">Celkový přehled</span></button>
       <div class="side-h">Mince</div>
       ${have.map(sym => { const v = coinValUsd(sym), nm = esc((COINS[sym] || {}).name || sym); return `<div class="side-row"><button class="side-i${on(sym)}" data-side="${esc(sym)}:prehled">${coinIc(sym)}<span class="l">${nm}</span><span class="v">${v != null && v > 0.005 ? MU(v) : ''}</span></button><button class="side-x" data-hidecoin="${esc(sym)}" title="Skrýt z menu (data zůstanou)" aria-label="Skrýt ${nm} z menu">✕</button></div>`; }).join('')}
@@ -295,6 +329,7 @@
       <button class="side-i${allMode && tab === 'nastaveni' ? ' on' : ''}" data-side="ALL:nastaveni"><span class="l">Nastavení a párování</span></button>
       <button class="side-i don" data-side="donate"><span class="l">♥ Podpořit</span></button>
       <div class="side-f">v${esc(C.VERSION || '')}${hideAmt ? ' · částky skryté' : ''}</div>`;
+    if (inPlace) setHTML(el, html); else el.innerHTML = html;
   }
   /* skrytí částek: přepíše jen zobrazený text (data ani export se nemění) */
   const mkUnit = () => '(?:Kč|€|\\$|' + Object.keys(COINS).concat(Object.keys(ICON)).filter((x, i, a) => a.indexOf(x) === i).join('|') + '|' + Object.values(ICON).map(x => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|') + ')';
@@ -376,7 +411,7 @@
     // nalezené peněženky: na Přehledu jen když evidence nesedí (jinak jen v Pohybech)
     if (!evOk() && discList().length) h += `<div class="warnbox">⚠ Nalezeno ${discList().length} dalších peněženek, kam šly výběry z burz – může to vysvětlovat rozdíl. Podrobnosti v záložce <b>Pohyby</b>.</div>`;
     h += `<div class="grid">
-      <div class="card kpi"><h3>Celkem ${SYM}</h3><div class="v">${N(s.total)} ${SY}</div><div class="s">${MA(s.total)}</div><div class="s">cena ${U(s.priceUsd)} / ${s.priceCzk != null ? N(s.priceCzk, 2) + ' Kč' : '–'} (${DK(s.lastPriceDay)})</div></div>
+      <div class="card kpi"><h3>Celkem ${SYM}</h3><div class="v">${N(s.total)} ${SY}</div><div class="s">${MA(s.total)}</div><div class="s">cena ${U(s.priceUsd)} / ${s.priceCzk != null ? N(s.priceCzk, 2) + ' Kč' : '–'} (${PDAY(s)})</div></div>
       <div class="card kpi"><h3>Drženo déle než 3 roky</h3><div class="v ok">${N(s.oldAda)} ${SY}</div><div class="s">osvobozeno časovým testem · ${MA(s.oldAda)}</div></div>
       <div class="card kpi"><h3>Drženo kratší dobu</h3><div class="v warn">${N(s.youngAda)} ${SY}</div><div class="s">${MA(s.youngAda)} · průměrná doba držení všeho ${N(s.avgHeldDays / 365.25, 1)} roku</div></div>
       ${(() => { const g = sinceStart(SYM); if (!g || g.gain == null || (g.inv < 0.5 && g.proceeds < 0.5 && !g.value)) return '';
@@ -517,7 +552,8 @@
       const f = fung[key] = fung[key] || { key, fp: a.fp, dec: a.dec, qty: 0 }; f.qty += a.qty;
     }
     const list = Object.values(fung).map(f => {
-      const m = meta[f.key] || {}, p = tp[f.key] || {};
+      const lt = LV && LV.tok[f.key], p0 = tp[f.key] || {};
+      const m = meta[f.key] || {}, p = lt && lt.at >= (p0.at || 0) - 120000 ? Object.assign({}, p0, { usd: lt.usd }) : p0;
       const dec = m.decimals != null ? m.decimals : f.dec;
       const amount = f.qty / Math.pow(10, dec || 0);
       const parts = C.tokenParts(f.key, f.qty, { [f.key]: dec || 0 });
@@ -653,7 +689,7 @@
       const tot = rows.reduce((a, r) => a + r[1], 0);
       return `<div class="card"><h3>Portfolio ${esc(SYM)}</h3><table>${rows.map(r => `<tr><td>${r[0]}</td><td class="n">${N(r[1])} ${SY}</td><td class="n">${MA(r[1])}</td></tr>`).join('') || `<tr><td class="mut">Zadej v Nastavení adresy/xpub nebo nahraj exporty z burz a klikni Aktualizovat.</td></tr>`}
         ${rows.length ? `<tr><td><b>Celkem ${esc(SYM)}</b></td><td class="n"><b>${N(tot)} ${SY}</b></td><td class="n"><b>${MA(tot)}</b></td></tr>` : ''}</table>
-        <div class="small mut" style="margin-top:6px">Cena ${esc(SYM)} ${PU(s.priceUsd)} (${DK(s.lastPriceDay)})</div></div>`;
+        <div class="small mut" style="margin-top:6px">Cena ${esc(SYM)} ${PU(s.priceUsd)} (${PDAY(s)})</div></div>`;
     }
     const ch = state.chain || {}, per = (ch.info && ch.info.perStake) || {};
     const short = x => esc(x.slice(0, 12) + '…' + x.slice(-6));
@@ -693,7 +729,7 @@
       ${ch.assets ? `<details style="margin-top:8px" ${list.length && list.length <= 10 ? 'open' : ''}><summary><b>Tokeny: ${list.length}</b>${nftCount ? ` · NFT: ${nftCount}` : ''}</summary>
         ${list.length ? `<div class="tw" style="max-height:360px"><table><tr><th>Token</th><th class="n">Množství</th><th class="n">Cena</th><th class="n">Hodnota</th><th>3 roky (bez daně)</th><th class="hide-m"></th></tr>${tokRows}</table></div>
         <div class="small mut">Ceny tokenů: CoinGecko (USD, přepočet na Kč kurzem ČNB). Token bez ceny CoinGecko nezná. Časový test u tokenů: FIFO podle data, kdy token přišel (swap, airdrop). Výměnu tokenu vydavatelem (např. WMT → WMTX, stejné množství v jedné transakci) appka pozná a ponechá původní data nabytí.${state.tokenPrices ? '' : ' Ceny se načtou po Aktualizovat.'}</div>` : '<span class="mut small">Žádné tokeny.</span>'}</details>` : '<div class="small mut" style="margin-top:6px">Tokeny se načtou po Aktualizovat.</div>'}
-      <div class="small mut" style="margin-top:6px">Cena ${SYM} ${U(s.priceUsd)} / ${s.priceCzk != null ? N(s.priceCzk, 2) + ' Kč' : '–'} (${DK(s.lastPriceDay)}) · zobrazeno v ${CURL[CUR()]}</div></div>`;
+      <div class="small mut" style="margin-top:6px">Cena ${SYM} ${U(s.priceUsd)} / ${s.priceCzk != null ? N(s.priceCzk, 2) + ' Kč' : '–'} (${PDAY(s)}) · zobrazeno v ${CURL[CUR()]}</div></div>`;
   }
 
   // logo se nenačetlo -> další zdroj, nakonec písmena
@@ -1126,6 +1162,7 @@
     return false;
   }
 
+  const viewFn = () => SYM === 'ALL' ? (tab === 'nastaveni' ? vSharedSettings : tab === 'casovy' ? vCasovy : vAll) : { prehled: vPrehled, odmeny: vOdmeny, loty: vLoty, pohyby: vPohyby, dane: vDane, nastaveni: vNastaveni }[tab];
   function render() {
     applyCustomCoins();
     SYM = state.coin || 'ADA';
@@ -1146,8 +1183,7 @@
     });
     if ((allMode && tab !== 'prehled' && tab !== 'nastaveni' && tab !== 'casovy') || (!allMode && tab === 'casovy') || (tab === 'odmeny' && !hasRw)) tab = 'prehled';
     document.body.classList.toggle('allmode', allMode);
-    const v = allMode ? (tab === 'nastaveni' ? vSharedSettings : tab === 'casovy' ? vCasovy : vAll) : { prehled: vPrehled, odmeny: vOdmeny, loty: vLoty, pohyby: vPohyby, dane: vDane, nastaveni: vNastaveni }[tab];
-    $('#view').innerHTML = v();
+    $('#view').innerHTML = viewFn()();
     document.querySelectorAll('#tabs button').forEach(b => b.classList.toggle('on', b.dataset.tab === tab && !b.dataset.goto));
     $('#btnCur').textContent = CURL[CUR()] + ' ⇄';
     $('#btnTheme').innerHTML = state.settings.theme === 'light'
@@ -1245,7 +1281,7 @@
     } catch (e) {
       log('CHYBA: ' + e.message); status('Aktualizace selhala: ' + e.message, true);
       await save();
-    } finally { busy = false; $('#btnSync').disabled = false; render(); setTimeout(() => { if (!busy) $('#log').classList.add('hidden'); }, 4000); if (syncQueued) { syncQueued = false; setTimeout(doSync, 300); } else if (phoneSyncQueued) { phoneSyncQueued = false; setTimeout(() => PR.phoneSync({ manual: true }), 300); } }
+    } finally { busy = false; $('#btnSync').disabled = false; render(); if (LV) LV.tick(true); setTimeout(() => { if (!busy) $('#log').classList.add('hidden'); }, 4000); if (syncQueued) { syncQueued = false; setTimeout(doSync, 300); } else if (phoneSyncQueued) { phoneSyncQueued = false; setTimeout(() => PR.phoneSync({ manual: true }), 300); } }
   }
 
   document.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target && e.target.id === 'coinQ') { e.preventDefault(); const b = document.getElementById('coinFind'); if (b) b.click(); } });
@@ -1433,6 +1469,13 @@
     applyTheme();
     PR = Pair.create({ state: () => state, persist: () => Platform.saveState(state), refresh: render, status, log, isBusy: () => busy, http: Platform.http });
     render();
+    LV = Live.create({
+      http: Platform.http, cgKey: () => state.settings.cgKey || '', paused: () => document.hidden,
+      coins: () => (ALL ? ALL.syms : []).map(sym => ({ sym, cg: (COINS[sym] || {}).cg, src: ((state.prices || {}).src || {})[sym] })),
+      tokens: () => Object.entries(state.tokenPrices || {}).filter(([k]) => ((state.chain || {}).assets || []).some(a => a.policy + '.' + a.name === k)).map(([key, p]) => ({ key, id: p.id })),
+      onUpdate: liveRender
+    });
+    LV.start();
     const pg = await Platform.ping();
     // server se mění jen občas – varovat, jen když je starší než potřebná verze
     const SERVER_MIN = '0.4.6';

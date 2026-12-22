@@ -10,8 +10,8 @@ android {
         applicationId 'cz.adadane.app'
         minSdk 26
         targetSdk 35
-        versionCode 70
-        versionName '0.6.0'
+        versionCode 71
+        versionName '0.6.1'
     }
 
     // podpis release APK: klíč z proměnných prostředí (GitHub Actions secrets); bez nich se podepíše debug klíčem
