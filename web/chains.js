@@ -320,9 +320,27 @@ const Chains = (() => {
     catch (e) { ch.tokErr = e.message.slice(0, 160); log('Tokeny: ' + ch.tokErr + (ch.tokens ? ' – ponechávám poslední známé' : '')); }
   }
 
-  const RPC = 'https://api.mainnet-beta.solana.com', STAKE_PROG = 'Stake11111111111111111111111111111111111111';
-  let rpcId = 1;
-  const rpc = (method, params) => getJSON(RPC, { body: { jsonrpc: '2.0', id: rpcId++, method, params } }).then(j => { if (j && j.error) throw new Error('Solana RPC: ' + (j.error.message || JSON.stringify(j.error))); return j.result; });
+  // Solana 16. 11. 2026 zrušila označení „mainnet-beta“ a veřejný server přejmenovala; stará adresa zůstává jako záloha
+  const RPCS = ['https://api.mainnet.solana.com', 'https://api.mainnet-beta.solana.com'];
+  const STAKE_PROG = 'Stake11111111111111111111111111111111111111';
+  let rpcId = 1, rpcIdx = 0;
+  async function rpc(method, params) {
+    let err;
+    for (let round = 0; round < 3; round++) {
+      const first = rpcIdx;
+      for (let k = 0; k < RPCS.length; k++) {
+        const i = (first + k) % RPCS.length;
+        let j;
+        try { j = await getJSON(RPCS[i], { tries: 1, body: { jsonrpc: '2.0', id: rpcId++, method, params } }); }
+        catch (e) { err = e; if (e.status === 400) throw e; continue; }
+        if (i !== rpcIdx) { rpcIdx = i; LOG(`SOL: používám ${RPCS[i].split('/')[2]}`); }
+        if (j && j.error) throw new Error('Solana RPC: ' + (j.error.message || JSON.stringify(j.error)));
+        return j.result;
+      }
+      if (round < 2) await sleep(1500 * (round + 1));
+    }
+    throw err;
+  }
   function solSigRecord(ch, tx, h, addrs, log) {
     const SC = (typeof window !== 'undefined' && window.SigCheck) || globalThis.SigCheck; if (!SC) return;
     const sig = ch.sig = ch.sig || { done: {} }; sig.done = sig.done || {};

@@ -5,8 +5,26 @@ const Platform = (() => {
   function b64utf8(b) { const bin = atob(b || ''); const u = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i); return new TextDecoder('utf-8').decode(u); }
   window.__nativeCb = (id, ok, status, b64) => { const f = cbs[id]; delete cbs[id]; if (f) f({ ok: !!ok, status: +status, body: b64utf8(b64) }); };
 
+  /* Android appce na pozadí může vypnout internet: dotaz, který kvůli tomu selže, počká na návrat do popředí a zopakuje se */
+  let hiddenAt = 0;
+  document.addEventListener('visibilitychange', () => { hiddenAt = Date.now(); });
+  const visible = () => new Promise(res => {
+    if (!document.hidden) return res();
+    const f = () => { if (!document.hidden) { document.removeEventListener('visibilitychange', f); res(); } };
+    document.addEventListener('visibilitychange', f);
+  });
+  async function androidHttp(method, url, body, headers) {
+    for (let a = 0; ; a++) {
+      const t0 = Date.now();
+      const r = await new Promise(res => { const id = String(++seq); cbs[id] = res; window.AndroidBridge.http(id, method, url, body == null ? '' : body, JSON.stringify(headers || {})); });
+      const cut = document.hidden || hiddenAt >= t0 || (a > 0 && Date.now() - hiddenAt < 15000);   // na pozadí, nebo těsně po návratu (síť naskakuje)
+      if (r.ok || r.status !== 0 || a >= 6 || !cut || !/^https:/.test(url)) return r;
+      await visible();
+      await new Promise(res => setTimeout(res, 700 * (a + 1)));
+    }
+  }
   async function http(method, url, body, headers) {
-    if (isAndroid) return new Promise(res => { const id = String(++seq); cbs[id] = res; window.AndroidBridge.http(id, method, url, body == null ? '' : body, JSON.stringify(headers || {})); });
+    if (isAndroid) return androidHttp(method, url, body, headers);
     const r = await fetch('/api/http', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ method, url, body, headers }) });
     return r.json();
   }

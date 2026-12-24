@@ -2,6 +2,10 @@
    Odtud se bere popis na GitHubu, lišta s aktualizací i historie v Nastavení.
    Formát: "## verze (datum)" a pod tím řádky "- …", srozumitelně pro uživatele, bez zpětných apostrofů. */
 window.ZMENY = `
+## 0.6.12 (25. 12. 2026)
+- Solana: nová adresa serveru (Solana ho přejmenovala); když jedna adresa nejde, použije se druhá
+- Mobil: když během aktualizace přepneš do jiné appky, aktualizace počká a po návratu sama pokračuje, místo aby skončila chybou
+
 ## 0.6.11 (25. 12. 2026)
 - Lépe čitelné šedé texty, záložky a hlášky ve světlém i tmavém režimu, v mobilu o kousek větší písmo
 - Hláška o nenalezeném serveru napíše, který server to je, a pozná, že internet jinak funguje

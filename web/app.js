@@ -69,7 +69,10 @@
   const logBuf = []; let lastError = null;
   const HOST_FOR = [['koios.rest', 'data ADA'], ['mempool.space', 'data BTC'], ['blockstream.info', 'data BTC'], ['blockscout.com', 'data ETH'], ['solana.com', 'data SOL'], ['cnb.cz', 'kurz koruny'], ['binance.vision', 'ceny'], ['binance.com', 'ceny'], ['coingecko.com', 'ceny']];
   let hiddenAt = 0;   // kdy byla appka naposledy na pozadí
-  document.addEventListener('visibilitychange', () => { hiddenAt = Date.now(); });
+  document.addEventListener('visibilitychange', () => {
+    hiddenAt = Date.now();
+    if (busy && Platform.isAndroid) log(document.hidden ? 'Appka je na pozadí – když telefon vypne internet, aktualizace počká' : 'Appka je zpět – aktualizace pokračuje');
+  });
   /** technickou chybu sítě přeloží do češtiny (mobil bez internetu, zablokované DNS) */
   function netHint(t) {
     if (/UnknownHost|Unable to resolve host|ERR_NAME_NOT_RESOLVED|No address associated/i.test(t)) {
