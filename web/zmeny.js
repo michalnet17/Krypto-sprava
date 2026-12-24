@@ -2,6 +2,10 @@
    Odtud se bere popis na GitHubu, lišta s aktualizací i historie v Nastavení.
    Formát: "## verze (datum)" a pod tím řádky "- …", srozumitelně pro uživatele, bez zpětných apostrofů. */
 window.ZMENY = `
+## 0.6.11 (25. 12. 2026)
+- Lépe čitelné šedé texty, záložky a hlášky ve světlém i tmavém režimu, v mobilu o kousek větší písmo
+- Hláška o nenalezeném serveru napíše, který server to je, a pozná, že internet jinak funguje
+
 ## 0.6.10 (25. 12. 2026)
 - Živé ceny se ukazují hned po otevření a běží i během aktualizace dat, nečeká se na načtení všech mincí
 

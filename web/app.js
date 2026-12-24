@@ -67,10 +67,17 @@
   }
   async function save() { try { await Platform.saveState(state); if (PR) PR.onSaved().catch(e => log('Synchronizace: ' + e.message)); } catch (e) { status('Uložení selhalo: ' + e.message, true); } }
   const logBuf = []; let lastError = null;
+  const HOST_FOR = [['koios.rest', 'data ADA'], ['mempool.space', 'data BTC'], ['blockstream.info', 'data BTC'], ['blockscout.com', 'data ETH'], ['solana.com', 'data SOL'], ['cnb.cz', 'kurz koruny'], ['binance.vision', 'ceny'], ['binance.com', 'ceny'], ['coingecko.com', 'ceny']];
+  let hiddenAt = 0;   // kdy byla appka naposledy na pozadí
+  document.addEventListener('visibilitychange', () => { hiddenAt = Date.now(); });
   /** technickou chybu sítě přeloží do češtiny (mobil bez internetu, zablokované DNS) */
   function netHint(t) {
-    if (/UnknownHost|Unable to resolve host|ERR_NAME_NOT_RESOLVED|No address associated/i.test(t))
+    if (/UnknownHost|Unable to resolve host|ERR_NAME_NOT_RESOLVED|No address associated/i.test(t)) {
+      const h = (/resolve host "?([\w.-]+\w)/i.exec(t) || [])[1] || '', what = (HOST_FOR.find(x => h.endsWith(x[0])) || [])[1];
+      if (Platform.isAndroid && (document.hidden || Date.now() - hiddenAt < 60000)) return 'Aktualizace se nedokončila – appka byla na pozadí a telefon jí nejspíš vypnul internet. Nech ji otevřenou a spusť aktualizaci znovu.';
+      if (LV && LV.okAt && !LV.failed && Date.now() - LV.okAt < 60000) return `Internet jede, ale nenašel se server ${h || 's daty'}${what ? ` (${what})` : ''}. Zkus aktualizaci za chvíli znovu.` + (Platform.isAndroid ? ' Když se to opakuje: v telefonu Nastavení → Připojení → Soukromé DNS = Automaticky.' : ' Když se to opakuje, zkontroluj blokátor reklam / firewall.');
       return 'Zařízení se nemůže připojit k internetu (nenajde server). Zkontroluj připojení' + (Platform.isAndroid ? ', v telefonu Nastavení → Aplikace → Krypto správa → Mobilní data (povolit Wi-Fi i data) a Nastavení → Připojení → Soukromé DNS = Automaticky.' : ' a případný blokátor reklam / firewall.');
+    }
     if (/SocketTimeout|timed out|ConnectException|Failed to connect/i.test(t)) return 'Server neodpovídá – zkus to za chvíli znovu, případně zkontroluj připojení.';
     return '';
   }
