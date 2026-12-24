@@ -68,6 +68,7 @@ public class MainActivity extends Activity {
     private WebView printView; // drží se, dokud tisk neskončí
     private ValueCallback<Uri[]> fileCb;
     private final ExecutorService pool = Executors.newFixedThreadPool(3);
+    private final ExecutorService livePool = Executors.newSingleThreadExecutor(); // živé ceny – nečekají ve frontě za stahováním adres
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -400,7 +401,7 @@ public class MainActivity extends Activity {
 
         @JavascriptInterface
         public void http(final String id, final String method, final String url, final String body, final String headersJson) {
-            pool.submit(() -> {
+            (url != null && url.contains("/api/v3/ticker") ? livePool : pool).submit(() -> {
                 HttpURLConnection c = null;
                 try {
                     URL u = new URL(url);

@@ -292,10 +292,10 @@
     el.classList.toggle('hidden', !(LV && LV.okAt)); el.classList.toggle('on', on);
     if (LV && LV.okAt) { el.textContent = (on ? 'živě ' : 'cena z ') + new Date(LV.okAt).toLocaleTimeString('cs-CZ'); el.title = on ? 'Ceny mincí se obnovují samy každých 10 s (kurz Kč podle ČNB je denní)' : 'Živé ceny se teď nedaří načíst – platí poslední známá cena'; }
   }
-  /** překreslí čísla na místě; ne při aktualizaci, psaní do políčka nebo označeném textu */
+  /** překreslí čísla na místě (i během aktualizace dat); ne při psaní do políčka nebo označeném textu */
   function liveRender(changed) {
     renderLiveBadge();
-    if (!changed || busy || !ALL || drag) return;
+    if (!changed || !ALL || drag) return;
     const dot = $('#livePx');   // tečka pípne při každém načtení, i když se cena nehnula
     if (dot.animate && !(CALM && CALM.matches)) { try { dot.animate([{ boxShadow: '0 0 0 0 rgba(34,197,94,.7)' }, { boxShadow: '0 0 0 7px rgba(34,197,94,0)' }], { duration: 900, easing: 'ease-out', pseudoElement: '::before' }); } catch (e) { /* starší WebView */ } }
     if (R && C.dayKey(Date.now()) === R.today) {   // stačí přepočítat podle ceny; celý výpočet jen po půlnoci

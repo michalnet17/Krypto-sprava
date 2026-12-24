@@ -99,6 +99,7 @@
           const r = await safe(fetchBin(plan().bin));
           if (r !== null) { tried = true; main = r; any = any || r; binWait = r ? BIN_MS : Math.min(MAX_WAIT, binWait * 2); }
           binNext = t + binWait - 1000;   // od začátku dotazu, aby pomalá odpověď nepřeskočila další kolo
+          if (r) { L.okAt = now(); L.failed = false; o.onUpdate(true); any = false; }   // cenu ukázat hned, nečekat na starší ceny a CoinGecko
         }
         if (t >= refNext) {
           const r = await safe(fetchRefs(plan().bin));

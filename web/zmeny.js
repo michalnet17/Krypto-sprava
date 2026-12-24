@@ -2,6 +2,9 @@
    Odtud se bere popis na GitHubu, lišta s aktualizací i historie v Nastavení.
    Formát: "## verze (datum)" a pod tím řádky "- …", srozumitelně pro uživatele, bez zpětných apostrofů. */
 window.ZMENY = `
+## 0.6.10 (25. 12. 2026)
+- Živé ceny se ukazují hned po otevření a běží i během aktualizace dat, nečeká se na načtení všech mincí
+
 ## 0.6.9 (22. 12. 2026)
 - Hezčí přesouvání okének s cenami: celý rámeček se zvedne, letí za myší a ostatní se plynule rozestoupí
 
