@@ -304,7 +304,7 @@
   }
   function setHTML(el, html) {
     const t = document.createElement('template'); t.innerHTML = html;
-    if (hideAmt && PCW()) { const box = document.createElement('template').content.ownerDocument.createElement(el.tagName); box.id = el.id; box.appendChild(t.content); maskAmounts(box); Live.patchKids(el, box, blink); }
+    if (hideAmt) { const box = document.createElement('template').content.ownerDocument.createElement(el.tagName); box.id = el.id; box.appendChild(t.content); maskAmounts(box); Live.patchKids(el, box, blink); }
     else Live.patchKids(el, t.content, blink);
   }
   function renderLiveBadge() {
@@ -493,7 +493,7 @@
       let t = n.nodeValue, o = t;
       if (!/\d/.test(t)) continue;
       t = t.replace(reMoney(), (m, usd, num, unit) => usd ? '$ ••••••' : '••••••\u00a0' + unit.trim());
-      if (t === o && RE_PURE.test(t) && p.closest('td.n, .kpi .v, .mc-h, svg, .v, .ct-row .n')) t = t.replace(/[−+\-]?\d[\d   ]*(?:,\d+)?/, '••••••');
+      if (t === o && RE_PURE.test(t) && p.closest('.amt, td.n, .kpi .v, .mc-h, svg, .v, .ct-row .n')) t = t.replace(/[−+\-]?\d[\d   ]*(?:,\d+)?/, '••••••');
       if (t !== o) n.nodeValue = t;
     }
   }
@@ -1136,14 +1136,14 @@
       : `<span class="${CLS(g.gain)}">${g.pct != null ? `<b>${PCT(g.pct)}</b> · ` : ''}${SG(g.gain, MK)}</span>`;
     const mList = `<div class="mlist show-m">
       ${rows.map(x => `<div class="mcoin"><div class="mc-h"><span><b>${esc(x.sym)}</b> <span class="small mut">${esc(x.c.name || '')}</span></span><b>${MU(x.val)}</b></div>
-        <div class="mc-r small"><span>${C.fmtN(x.qty, x.c.dp || 4)} · ${PU(x.s.priceUsd)}</span>${gainLine(x.g)}</div>
+        <div class="mc-r small"><span><span class="amt">${C.fmtN(x.qty, x.c.dp || 4)}</span> · <span class="nomask">${PU(x.s.priceUsd)}</span></span>${gainLine(x.g)}</div>
         ${changeLine(x.sym)}
-        <div class="mc-r small"><span><span class="ok">&gt;3 r ${C.fmtN(x.s.oldAda, x.c.dp || 4)}</span> · <span class="warn">≤3 r ${C.fmtN(x.s.youngAda, x.c.dp || 4)}</span></span>${x.g && netTxt(x.g) ? `<span class="mut">${netTxt(x.g)}</span>` : ''}</div>
+        <div class="mc-r small"><span><span class="ok">&gt;3 r <span class="amt">${C.fmtN(x.s.oldAda, x.c.dp || 4)}</span></span> · <span class="warn">≤3 r <span class="amt">${C.fmtN(x.s.youngAda, x.c.dp || 4)}</span></span></span>${x.g && netTxt(x.g) ? `<span class="mut">${netTxt(x.g)}</span>` : ''}</div>
         ${x.g && estTxt(x.g) ? `<div class="mc-r small mut"><span></span><span>${estTxt(x.g)}</span></div>` : ''}
         <button class="btn sec small mc-open" data-coin="${esc(x.sym)}">otevřít ${esc(x.sym)}</button></div>`).join('')}
       ${!allToks.length && !tSt.length ? '' : `<div class="mcoin"><div class="mc-h"><b>Tokeny na sítích</b><button class="btn sec small" id="tokShowAll2">${showAll ? 'schovat skryté' : `skryté (${nHid})`}</button></div>
         ${tSt.map(x => `<div class="small warn">${esc(x)}</div>`).join('')}
-        ${toks.map(t => `<div class="mc-r small${t.hidden ? ' tokhid' : ''}"><span><b>${esc(t.sym)}</b> <span class="pill">${t.net}</span> ${C.fmtN(t.qty, t.dp)}</span><span>${t.val != null ? `<b>${MU(t.val)}</b>` : '<span class="mut">–</span>'} <button class="btn sec small" data-tokhide="${esc(t.id)}">${t.manual ? 'zobrazit' : 'skrýt'}</button></span></div>${t.hidden ? '' : changeLine(t)}`).join('')}</div>`}</div>`;
+        ${toks.map(t => `<div class="mc-r small${t.hidden ? ' tokhid' : ''}"><span><b>${esc(t.sym)}</b> <span class="pill">${t.net}</span> <span class="amt">${C.fmtN(t.qty, t.dp)}</span></span><span>${t.val != null ? `<b>${MU(t.val)}</b>` : '<span class="mut">–</span>'} <button class="btn sec small" data-tokhide="${esc(t.id)}">${t.manual ? 'zobrazit' : 'skrýt'}</button></span></div>${t.hidden ? '' : changeLine(t)}`).join('')}</div>`}</div>`;
     // mobil: Celkem úplně nahoře (změny za 1 h / 24 h / 7 dní jsou v kartě hned pod ním)
     const mTotal = `<div class="card kpi show-m mtot"><h3>Celkem</h3><div class="v">${MU(totUsd)}</div>
         ${tg.n ? `<div class="mc-r small"><span>od začátku</span>${gainLine({ gain: tg.gain, pct: tgPct })}</div>` : ''}
@@ -1361,7 +1361,7 @@
     if (tab === 'nastaveni') fillPair();
     renderSide();
     const eye = $('#btnEye'); if (eye) { eye.classList.toggle('on', hideAmt); eye.title = hideAmt ? 'Ukázat částky' : 'Skrýt částky'; eye.setAttribute('aria-pressed', hideAmt ? 'true' : 'false'); }
-    if (hideAmt && PCW()) { maskAmounts($('#view')); maskAmounts($('#side')); }
+    if (hideAmt) { maskAmounts($('#view')); maskAmounts($('#side')); }
   }
 
   async function handleFiles(files) {

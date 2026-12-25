@@ -2,6 +2,9 @@
    Odtud se bere popis na GitHubu, lišta s aktualizací i historie v Nastavení.
    Formát: "## verze (datum)" a pod tím řádky "- …", srozumitelně pro uživatele, bez zpětných apostrofů. */
 window.ZMENY = `
+## 0.6.14 (25. 12. 2026)
+- Mobil: ikona oka vpravo nahoře skryje částky a množství mincí (okénka s cenami a procenta zůstanou vidět), appka si to pamatuje
+
 ## 0.6.13 (25. 12. 2026)
 - Mobil: Celkem (hodnota portfolia, zisk od začátku, čistý vklad) je úplně nahoře
 - Mobil: okénko s cenou stačí podržet a přetáhnout, nemusíš klepat na Vybrat
