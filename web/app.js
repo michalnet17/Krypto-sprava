@@ -230,32 +230,42 @@
       const f = x => x == null ? '–' : PCT2(x), h = ch('h24');
       return `<div class="card kpi pt${ui.pt ? ' edit' : ''}" data-pk="${esc(o.key)}" title="${esc(`${o.name} · 1 h ${f(ch('h1'))} · 24 h ${f(h)} · 7 dní ${f(ch('d7'))}${sel.length > 1 ? '\nPořadí změníš přetažením' : ''}`)}"><h3>${o.ic}<span>${esc(o.sym)}</span>${ui.pt && sel.length > 1 ? `<span class="pt-mv"><button class="btn sec small" data-pmove="-1" data-k="${esc(o.key)}" aria-label="${esc(o.sym)} posunout dopředu"${i ? '' : ' disabled'}>◀</button><button class="btn sec small" data-pmove="1" data-k="${esc(o.key)}" aria-label="${esc(o.sym)} posunout dozadu"${i < sel.length - 1 ? '' : ' disabled'}>▶</button></span>` : ''}</h3><div class="v">${PU(usd)}</div><div class="s"><b class="${h == null ? 'mut' : CLS(h)}">${f(h)}</b> za 24 h</div></div>`;
     };
-    const pick = !ui.pt ? '' : `<div class="pt-pick"><div class="small mut">Klikni na mince, které chceš v řádku vidět. Pořadí změníš přetažením okénka nebo šipkami.</div><div class="ct-chips">${opts.map(o => `<button class="btn sec small${keys.includes(o.key) ? ' on' : ''}" data-ptile="${esc(o.key)}" aria-pressed="${keys.includes(o.key)}">${esc(o.sym)}</button>`).join('')}<button class="btn sec small" data-side="addcoin">＋ jiná mince</button></div></div>`;
+    const pick = !ui.pt ? '' : `<div class="pt-pick"><div class="small mut">Klikni na mince, které chceš v řádku vidět. Pořadí změníš přetažením okénka (v mobilu ho podrž) nebo šipkami.</div><div class="ct-chips">${opts.map(o => `<button class="btn sec small${keys.includes(o.key) ? ' on' : ''}" data-ptile="${esc(o.key)}" aria-pressed="${keys.includes(o.key)}">${esc(o.sym)}</button>`).join('')}<button class="btn sec small" data-side="addcoin">＋ jiná mince</button></div></div>`;
     return `<div class="pt-sec nomask"><div class="pt-h"><h3>Ceny</h3><button class="btn sec small" id="ptEdit">${ui.pt ? 'Hotovo' : 'Vybrat'}</button></div>${pick}${sel.length ? `<div class="grid pt-row">${sel.map(tile).join('')}</div>` : ui.pt ? '' : '<div class="small mut">Nic není vybrané.</div>'}</div>`;
   }
-  /* pořadí okének s cenami: přetažení myší kdykoli, prstem jen po „Vybrat“ (jinak by nešlo posouvat stránku) */
+  /* pořadí okének s cenami: přetažení myší hned, prstem po podržení (krátký tah dál posouvá stránku); po „Vybrat“ i prstem hned */
   let drag = null;
+  const HOLD_MS = 350;
   const shownTiles = () => [...document.querySelectorAll('.pt-row .pt')].map(e => e.dataset.pk);
   async function saveTiles(ks) { state.settings.priceTiles = ks.concat(tileKeys().filter(k => !ks.includes(k))); await save(); render(); }
   const calm = () => !!(CALM && CALM.matches);
   document.addEventListener('pointerdown', e => {
-    const el = e.target.closest && e.target.closest('.pt-row .pt'); if (drag || !el || e.button || e.target.closest('button') || (e.pointerType !== 'mouse' && !ui.pt)) return;
-    drag = { el, id: e.pointerId, x: e.clientX, y: e.clientY, sx: e.clientX, sy: e.clientY, on: false };
+    const el = e.target.closest && e.target.closest('.pt-row .pt'); if (drag || !el || e.button || e.target.closest('button')) return;
+    const d = drag = { el, id: e.pointerId, x: e.clientX, y: e.clientY, sx: e.clientX, sy: e.clientY, on: false, touch: e.pointerType !== 'mouse', hold: e.pointerType !== 'mouse' && !ui.pt };
+    if (d.hold) d.timer = setTimeout(() => { if (drag === d && !d.on) lift(d); }, HOLD_MS);
   });
   document.addEventListener('pointermove', e => {
     const d = drag; if (!d || d.done || e.pointerId !== d.id) return;
     d.x = e.clientX; d.y = e.clientY;
-    if (d.on || Math.hypot(d.x - d.sx, d.y - d.sy) < 6) return;
-    // zvednutí: celý rámeček letí za myší, na místě zůstane prázdný obrys
+    if (d.on || Math.hypot(d.x - d.sx, d.y - d.sy) < (d.hold ? 10 : 6)) return;
+    if (d.hold) { clearTimeout(d.timer); drag = null; return; }   // pohyb před podržením = posouvání stránky
+    lift(d);
+  });
+  // po zvednutí prstem se stránka nesmí posouvat; dlouhé podržení nesmí otevřít nabídku
+  document.addEventListener('touchmove', e => { if (drag && drag.on && e.cancelable) e.preventDefault(); }, { passive: false });
+  document.addEventListener('contextmenu', e => { if (drag && drag.touch && e.target.closest && e.target.closest('.pt-row .pt')) e.preventDefault(); });
+  /** zvednutí: celý rámeček letí za myší/prstem, na místě zůstane prázdný obrys */
+  function lift(d) {
+    if (!d.el.isConnected) { drag = null; return; }   // stránka se mezitím překreslila
     const r = d.el.getBoundingClientRect(), g = d.ghost = d.el.cloneNode(true);
     d.on = true; d.dx = d.sx - r.left; d.dy = d.sy - r.top; d.px = r.left; d.py = r.top; d.rot = 0; d.up = 0;
     g.removeAttribute('data-pk'); g.classList.add('pt-ghost'); g.setAttribute('aria-hidden', 'true');
     Object.assign(g.style, { width: r.width + 'px', height: r.height + 'px', transformOrigin: `${d.dx}px ${d.dy}px` });
     document.body.appendChild(g); d.el.classList.add('hole'); document.documentElement.classList.add('dragging');
-    try { d.el.setPointerCapture(e.pointerId); } catch (x) { /* nic */ }
+    try { d.el.setPointerCapture(d.id); } catch (x) { /* nic */ }
     const frame = () => { if (!d.on || d.done) return; dragFrame(d); requestAnimationFrame(frame); };
     frame();
-  });
+  }
   /** jeden snímek tažení: rámeček plynule dobíhá myš a naklání se podle rychlosti; ostatní se rozestoupí */
   function dragFrame(d) {
     const tx = d.x - d.dx, ty = d.y - d.dy, k = calm() ? 1 : .32, vx = (tx - d.px) * k;
@@ -277,6 +287,7 @@
   }
   const dragEnd = ok => e => {
     const d = drag; if (!d || d.done || e.pointerId !== d.id) return;
+    clearTimeout(d.timer);
     if (!d.on) { drag = null; return; }
     d.done = true; const r = d.el.getBoundingClientRect(), ks = shownTiles(), ms = calm() || !d.ghost.animate ? 0 : 220;
     // položení: rámeček dosedne na své místo
@@ -1132,12 +1143,12 @@
         <button class="btn sec small mc-open" data-coin="${esc(x.sym)}">otevřít ${esc(x.sym)}</button></div>`).join('')}
       ${!allToks.length && !tSt.length ? '' : `<div class="mcoin"><div class="mc-h"><b>Tokeny na sítích</b><button class="btn sec small" id="tokShowAll2">${showAll ? 'schovat skryté' : `skryté (${nHid})`}</button></div>
         ${tSt.map(x => `<div class="small warn">${esc(x)}</div>`).join('')}
-        ${toks.map(t => `<div class="mc-r small${t.hidden ? ' tokhid' : ''}"><span><b>${esc(t.sym)}</b> <span class="pill">${t.net}</span> ${C.fmtN(t.qty, t.dp)}</span><span>${t.val != null ? `<b>${MU(t.val)}</b>` : '<span class="mut">–</span>'} <button class="btn sec small" data-tokhide="${esc(t.id)}">${t.manual ? 'zobrazit' : 'skrýt'}</button></span></div>${t.hidden ? '' : changeLine(t)}`).join('')}</div>`}
-      <div class="mcoin mtot"><div class="mc-h"><b>Celkem</b><b>${MU(totUsd)}</b></div>
-        ${changeLine(null)}
+        ${toks.map(t => `<div class="mc-r small${t.hidden ? ' tokhid' : ''}"><span><b>${esc(t.sym)}</b> <span class="pill">${t.net}</span> ${C.fmtN(t.qty, t.dp)}</span><span>${t.val != null ? `<b>${MU(t.val)}</b>` : '<span class="mut">–</span>'} <button class="btn sec small" data-tokhide="${esc(t.id)}">${t.manual ? 'zobrazit' : 'skrýt'}</button></span></div>${t.hidden ? '' : changeLine(t)}`).join('')}</div>`}</div>`;
+    // mobil: Celkem úplně nahoře (změny za 1 h / 24 h / 7 dní jsou v kartě hned pod ním)
+    const mTotal = `<div class="card kpi show-m mtot"><h3>Celkem</h3><div class="v">${MU(totUsd)}</div>
         ${tg.n ? `<div class="mc-r small"><span>od začátku</span>${gainLine({ gain: tg.gain, pct: tgPct })}</div>` : ''}
         ${tg.n && netTxt(tg) ? `<div class="mc-r small"><span>${tg.net > 0.5 ? 'čistý vklad' : 'vybráno víc, než vloženo'}</span><b>${MK(Math.abs(tg.net))}</b></div>` : ''}${tg.n && estTxt(tg) ? `<div class="mc-r small mut"><span></span><span>${estTxt(tg)}</span></div>` : ''}
-        ${tokUsd ? `<div class="mc-r small mut"><span>vč. tokenů</span><span>${MU(tokUsd)}</span></div>` : ''}</div></div>`;
+        ${tokUsd ? `<div class="mc-r small mut"><span>vč. tokenů</span><span>${MU(tokUsd)}</span></div>` : ''}</div>`;
     const oldCzk = rows.reduce((a, x) => a + (x.s.oldAda || 0) * (x.s.priceCzk || 0), 0), valCzk = rows.reduce((a, x) => a + (x.qty || 0) * (x.s.priceCzk || 0), 0);
     const kpis = `<div class="grid kpirow">
       <div class="card kpi"><h3>Hodnota portfolia</h3><div class="v">${MU(totUsd)}</div><div class="s">${rows.length} mince${tokUsd ? ' · vč. tokenů ' + MU(tokUsd) : ''}</div></div>
@@ -1150,7 +1161,7 @@
     const lossTxt = rows.filter(x => x.g && x.g.gain < -0.5).map(x => `${esc(x.sym)} ${SG(x.g.gain, MK)}`).join(', ');
     const gainDonut = gainItems.length && window.Report ? Report.donut(gainItems, { title: 'Zisk podle mince', fmt: v => MK(v), center: tg.n ? SG(tg.gain, MK) : null }) + (lossTxt ? `<div class="small mut">Ve ztrátě (mimo koláč): ${lossTxt}</div>` : '') : '';
     const pcCharts = `<div class="pc-only pc-charts">${chartsCard(rows.map(x => x.sym), allToks.filter(t => !t.hidden), gainDonut)}</div>`;
-    return `${taprootCard(true)}${sigCard('ADA', true)}${sigCard('SOL', true)}${kpis}${changeCard(null)}${priceTiles()}${pcCharts}<div class="allgrid"><div class="card agport"><h3>Všechny mince – portfolio</h3>${mList}<div class="tw hide-m"><table><tr><th>Mince</th><th class="n">Množství</th><th class="n">Cena</th><th class="n">Hodnota</th><th class="n">Podíl</th><th class="n">1 h</th><th class="n">24 h</th><th class="n">7 dní</th><th class="n">Zisk od začátku</th><th class="n">Čistý vklad</th><th class="n" title="Příchozí bez doloženého nákupu – oceněné v den příchodu, do vkladu se nepočítají">Bez nákupu</th><th class="n">> 3 roky</th><th class="n">≤ 3 roky</th><th></th></tr>
+    return `${taprootCard(true)}${sigCard('ADA', true)}${sigCard('SOL', true)}${kpis}${mTotal}${changeCard(null)}${priceTiles()}${pcCharts}<div class="allgrid"><div class="card agport"><h3>Všechny mince – portfolio</h3>${mList}<div class="tw hide-m"><table><tr><th>Mince</th><th class="n">Množství</th><th class="n">Cena</th><th class="n">Hodnota</th><th class="n">Podíl</th><th class="n">1 h</th><th class="n">24 h</th><th class="n">7 dní</th><th class="n">Zisk od začátku</th><th class="n">Čistý vklad</th><th class="n" title="Příchozí bez doloženého nákupu – oceněné v den příchodu, do vkladu se nepočítají">Bez nákupu</th><th class="n">> 3 roky</th><th class="n">≤ 3 roky</th><th></th></tr>
       ${rows.map(x => `<tr><td><b>${esc(x.sym)}</b> <span class="small mut">${esc(x.c.name || '')}</span></td><td class="n">${C.fmtN(x.qty, x.c.dp || 4)}</td><td class="n">${PU(x.s.priceUsd)}</td><td class="n"><b>${MU(x.val)}</b></td><td class="n small">${share(x.val)}</td>${changeCells(x.sym)}<td class="n" title="${x.g ? esc(sinceTip(x.g)) : ''}">${x.g && x.g.gain != null ? `${x.g.pct != null ? `<b class="${CLS(x.g.gain)}">${PCT(x.g.pct)}</b><br>` : ''}<span class="small ${CLS(x.g.gain)}">${SG(x.g.gain, MK)}</span>` : '<span class="mut">–</span>'}</td>
         <td class="n">${x.g && Math.abs(x.g.net) > 0.5 ? (x.g.net > 0 ? MK(x.g.net) : `<span class="small">vybráno o ${MK(-x.g.net)} víc</span>`) : '<span class="mut">–</span>'}</td><td class="n mut">${x.g && x.g.invEst > 0.5 ? MK(x.g.invEst) : '–'}</td>
         <td class="n ok">${C.fmtN(x.s.oldAda, x.c.dp || 4)}</td><td class="n warn">${C.fmtN(x.s.youngAda, x.c.dp || 4)}</td><td><button class="btn sec small" data-coin="${esc(x.sym)}">otevřít</button></td></tr>`).join('')}
