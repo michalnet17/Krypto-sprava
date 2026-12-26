@@ -60,7 +60,7 @@
   const FLOW = { withdraw: 'výběr z burzy', deposit: 'vklad na burzu', chain_in: 'příchozí', chain_out: 'odchozí' };
 
   let state = null, R = null, tab = 'prehled', busy = false, PR = null, phoneSyncQueued = false;
-  const ui = { year: 'all', onlyTodo: false, q: '' };
+  const ui = { year: 'all', onlyTodo: false, q: '', sim: {} };
 
   function defState() {
     return { v: 1, settings: { stakeAddresses: [], koiosToken: '', stakingTaxedOnReceipt: true, includeExemptInLimit: true, limitCzk: 100000, otherCryptoIncome: {} }, imports: [], overrides: {}, chain: null, prices: null, lastSync: null, coin: 'ADA', coinData: {} };
@@ -302,10 +302,10 @@
     const c = dir > 0 ? '34,197,94' : '239,68,68', at = o => ({ backgroundColor: `rgba(${c},${o})`, borderRadius: '4px' });
     el.animate([at(.3), at(0)], { duration: 1300, easing: 'ease-out' });
   }
-  function setHTML(el, html) {
-    const t = document.createElement('template'); t.innerHTML = html;
-    if (hideAmt) { const box = document.createElement('template').content.ownerDocument.createElement(el.tagName); box.id = el.id; box.appendChild(t.content); maskAmounts(box); Live.patchKids(el, box, blink); }
-    else Live.patchKids(el, t.content, blink);
+  function setHTML(el, html, quiet) {
+    const t = document.createElement('template'), blip = quiet ? null : blink; t.innerHTML = html;
+    if (hideAmt) { const box = document.createElement('template').content.ownerDocument.createElement(el.tagName); box.id = el.id; box.appendChild(t.content); maskAmounts(box); Live.patchKids(el, box, blip); }
+    else Live.patchKids(el, t.content, blip);
   }
   function renderLiveBadge() {
     const el = $('#livePx'); if (!el) return;
@@ -330,9 +330,9 @@
     setHTML(v, viewFn()());
   }
 
+  const pricesFor = sym => sym === 'ADA' ? (state.prices || {}) : { ada_usd: (state.prices && state.prices.coins && state.prices.coins[sym]) || {}, cnb: (state.prices || {}).cnb || {} };
   function computeCoin(sym, otherIncome) {
-    const c = COINS[sym] || {}, merged = importEventsFor(sym), chn = chainFor(sym);
-    const prices = sym === 'ADA' ? (state.prices || {}) : { ada_usd: (state.prices && state.prices.coins && state.prices.coins[sym]) || {}, cnb: (state.prices || {}).cnb || {} };
+    const c = COINS[sym] || {}, merged = importEventsFor(sym), chn = chainFor(sym), prices = pricesFor(sym);
     const settings = Object.assign({}, state.settings, { otherCryptoIncome: otherIncome || state.settings.otherCryptoIncome || {} });
     const res = C.compute({
       importEvents: merged.events, chain: chn.chain, prices, settings, overrides: sym === 'ADA' ? state.overrides : CD(sym).overrides,
@@ -588,12 +588,12 @@
       <div class="card kpi"><h3>Drženo kratší dobu</h3><div class="v warn">${N(s.youngAda)} ${SY}</div><div class="s">${MA(s.youngAda)} · průměrná doba držení všeho ${N(s.avgHeldDays / 365.25, 1)} roku</div></div>
       ${(() => { const g = sinceStart(SYM); if (!g || g.gain == null || (g.inv < 0.5 && g.proceeds < 0.5 && !g.value)) return '';
         return `<div class="card kpi"><h3>Zisk od začátku</h3><div class="v ${CLS(g.gain)}">${g.pct != null ? PCT(g.pct) : SG(g.gain, MK)}</div>
-          <div class="s">${g.pct != null ? SG(g.gain, MK) + (netTxt(g) ? ' · ' : '') : ''}${netTxt(g)}</div><div class="s" title="${esc(sinceTip(g))}">nákupy ${MK(g.buys)}${g.proceeds > 0.5 ? ' − prodeje ' + MK(g.proceeds) : ''} · dnes ${MK(g.value)}${rewTot.n ? ' · staking zdarma' : ''}</div>${estTxt(g) ? `<div class="s mut">${estTxt(g)} (cena v den příchodu, do vkladu se nepočítá)</div>` : ''}${g.noPrice ? `<div class="s warn">${g.noPrice}× nákup bez ceny – dej Aktualizovat</div>` : ''}${g.pct == null && g.buys < 0.5 ? '<div class="s mut">bez nákupů – % nejde spočítat</div>' : ''}</div>`; })()}
+          <div class="s">${g.pct != null ? SG(g.gain, MK) + (netTxt(g) ? ' · ' : '') : ''}${netTxt(g)}</div><div class="s" title="${esc(sinceTip(g))}">nákupy ${MK(g.buys)}${g.proceeds > 0.5 ? ' − prodeje ' + MK(g.proceeds) : ''} · dnes ${MK(g.value)}${rewTot.n ? ' · staking zdarma' : ''}</div>${estTxt(g) ? `<div class="s mut">${estTxt(g)} (cena v den příchodu, do vkladu se nepočítá)${incLists().left.length ? ' <button class="btn sec small" id="goInc">projít</button>' : ''}</div>` : ''}${g.noPrice ? `<div class="s warn">${g.noPrice}× nákup bez ceny – dej Aktualizovat</div>` : ''}${g.pct == null && g.buys < 0.5 ? '<div class="s mut">bez nákupů – % nejde spočítat</div>' : ''}</div>`; })()}
       ${rewTot.n ? '' : '<!--'}<div class="card kpi"><h3>Staking celkem</h3><div class="v">${N(rewTot.ada)} ${SY}</div><div class="s">${rewTot.n} odměn · ${CUR() === 'USD' ? U(rewTot.usd) : CUR() === 'EUR' ? E(rewTot.eur) : K(rewTot.czk)} (v den připsání)</div></div>${rewTot.n ? '' : '-->'}
     </div>`;
     // pořadí: nejdřív čísla a koláče, pak podrobnosti; bezpečnostní karta jde úplně nahoru jen při nálezu
     const secs = SYM === 'BTC' ? [taprootCard(false)] : SYM === 'ADA' ? [stakeCard(false), sigCard(SYM, false)] : SYM === 'SOL' ? [sigCard(SYM, false)] : [], isBad = x => /class="pill bad"/.test(x);
-    h += secs.filter(isBad).join('') + kpis + changeCard(SYM) + chartsCard([SYM]);
+    h += secs.filter(isBad).join('') + kpis + changeCard(SYM) + histCard(0) + chartsCard([SYM]);
     // informativní upozornění k pohybům patří do záložky Pohyby; na Přehledu jen když evidence nesedí
     h += R.warnings.filter(w => w.type !== 'wallet' && (!INFO_W.has(w.type) || !evOk())).map(w => `<div class="warnbox">⚠ ${esc(w.text)}</div>`).join('');
     // nalezené peněženky: na Přehledu jen když evidence nesedí (jinak jen v Pohybech)
@@ -608,6 +608,7 @@
       <tr><td><b>Celkem letos bez daně</b></td><td class="n"><b>${N(s.freeTotal)} ${SY}</b></td><td class="n"><b>${K(s.priceCzk != null ? s.freeTotal * s.priceCzk : null)}</b></td></tr></table>
       <p class="small mut">Prodej jde metodou FIFO – nejdřív se prodávají nejstarší ${SYM}. ${R.settings.includeExemptInLimit ? 'Do limitu 100 000 Kč se započítávají i prodeje starších ADA (opatrnější varianta, lze změnit v Nastavení).' : 'Prodeje starších ADA se do limitu nezapočítávají (lze změnit v Nastavení).'} Limit je hrubý příjem ze všech kryptoměn za rok – prodeje jiných mincí zadej v záložce Daně. Při překročení limitu se daní celý příjem z mladších ADA, ne jen část nad limit.</p>
     </div>`;
+    h += simCard();
     const um = Object.entries(s.unlock).sort();
     let cum = s.oldAda;
     h += `<div class="card"><h3>Kdy se další ${SYM} dostanou přes 3 roky</h3>${um.length ? `<div class="tw" style="max-height:320px"><table><tr><th>Měsíc</th><th class="n">Uvolní se</th><th class="n">Osvobozeno celkem</th></tr>` +
@@ -872,6 +873,129 @@
     return parts.length ? `<div class="card"><h3>Grafy portfolia</h3><div class="charts">${parts.join('')}</div><div class="small mut">Hodnoty v ${CURL[CUR()]} podle aktuální ceny. ${toks ? 'Tokeny jen ty zobrazené v přehledu.' : 'Tokeny ADA jen ty, u kterých je známá cena.'}</div></div>` : '';
   }
 
+  /* ---------- vývoj hodnoty (kreslí web/graf.js, data počítá AdaCore.history) ---------- */
+  let HC = null;
+  /** data grafu: spočítají se jednou pro každý výpočet evidence, dnešní bod jde podle živé ceny */
+  function histData() {
+    if (!ALL || !window.Graf) return null;
+    const cur = CUR(), k = SYM + cur, syms = (SYM === 'ALL' ? ALL.syms : [SYM]).filter(x => ALL.R[x]);
+    if (!HC || HC.all !== ALL) HC = { all: ALL };
+    if (HC[k] === undefined) HC[k] = C.history(syms.map(sym => ({ sym, hist: ALL.R[sym].hist, prices: pricesFor(sym) })), R.today, cur);
+    const H = HC[k]; if (!H) return null;
+    const r = RATES(), f = cur === 'USD' ? 1 : !r.usd ? null : cur === 'EUR' ? (r.eur ? r.usd / r.eur : null) : r.usd, S = syms.map(x => ALL.R[x].summary).filter(s => s.total > 1e-9);
+    if (f && S.every(s => s.priceUsd != null)) H.val[H.val.length - 1] = S.reduce((a, s) => a + s.total * s.priceUsd * f, 0);
+    return H;
+  }
+  const HF = v => CUR() === 'USD' ? U(v) : CUR() === 'EUR' ? E(v) : K(v);
+  const histOpt = () => ({ range: state.settings.histRange || 'vse', W: ui.hw || Math.max(280, Math.min(1780, window.innerWidth - (PCW() ? 236 : 0) - 60)), HT: PCW() ? 290 : 220, fmt: HF });
+  function histPlot() {
+    const H = histData(), o = histOpt(); if (!H) return '';
+    return Graf.svg(H, o) + `<div id="vhOv">${ui.hx != null ? Graf.over(H, o, ui.hx) : ''}</div>`;
+  }
+  function histCard(tokUsd) {
+    const H = histData(); if (!H || H.days.length < 3 || !H.val.some(v => v > 0)) return '';
+    const range = histOpt().range, last = H.days.length - 1, est = H.est[last] > 0.5;
+    const gaps = Object.entries(H.gaps).map(([sym, d]) => d === H.days[last] ? `${esc(sym)} nemá cenu, v grafu chybí` : `u ${esc(sym)} nejsou ceny do ${DK(d)}, do té doby je v grafu za nulu`);
+    return `<div class="card vh-card"><div class="vh-h"><h3>Vývoj hodnoty</h3><div class="vh-r" role="group" aria-label="Období">${Graf.RANGES.filter(r => !r[2] || r[2] < last).map(([k, l]) => `<button class="btn sec small${k === range ? ' on' : ''}" data-hr="${k}" aria-pressed="${k === range}">${l}</button>`).join('')}</div></div>
+      <div class="vh-l"><span><i class="vh-k"></i>Hodnota (${CURL[CUR()]})</span><span><i class="vh-k net"></i>Čistý vklad = nákupy − prodeje</span></div>
+      <div id="vh" class="vh" tabindex="0" role="group" aria-label="Graf vývoje hodnoty, šipkami vlevo a vpravo projdeš jednotlivé dny">${histPlot()}</div>
+      <details class="vh-t"><summary class="small">Čísla po letech</summary><div class="tw"><table><tr><th>Konec roku</th><th class="n">Hodnota</th><th class="n">Čistý vklad</th>${est ? '<th class="n">Příchozí bez nákupu</th>' : ''}<th class="n">Zisk</th></tr>
+        ${Graf.years(H).map(y => `<tr><td class="nomask">${y.today ? 'dnes' : y.year}</td><td class="n">${HF(y.val)}</td><td class="n">${HF(y.net)}</td>${est ? `<td class="n">${HF(y.est)}</td>` : ''}<td class="n ${CLS(y.gain)}">${SG(y.gain, HF)}</td></tr>`).join('')}</table></div></details>
+      <div class="small mut">Hodnota = kolik mincí jsi ten den podle evidence měl × cena toho dne.${tokUsd ? ' Bez tokenů na sítích.' : ''}${CUR() !== 'CZK' ? ' Vklady jsou přepočtené kurzem dne nákupu, proto se můžou trochu lišit od čísel nahoře.' : ''}${gaps.length ? ' Pozor: ' + gaps.join('; ') + '.' : ''}</div></div>`;
+  }
+  /** graf přesně na šířku karty (písmo se nezmenšuje) */
+  function fitHist() { const e = document.getElementById('vh'), w = e ? Math.floor(e.clientWidth) : 0; if (w > 100 && w !== ui.hw) { ui.hw = w; setHTML(e, histPlot(), true); } }
+  window.addEventListener('resize', fitHist);
+  /** ukázat čísla pro den i (null = schovat) */
+  function histAt(i) { const el = document.getElementById('vhOv'), H = el && histData(); if (!H || i === ui.hx) return; ui.hx = i; setHTML(el, i == null ? '' : Graf.over(H, histOpt(), i), true); }
+  const histPt = ev => { const el = ev.target && ev.target.closest && ev.target.closest('#vh'), H = el && histData(); return H ? Graf.index(H, histOpt(), ev.clientX - el.getBoundingClientRect().left) : null; };
+  document.addEventListener('pointermove', ev => { if (drag) return; const i = histPt(ev); if (i != null) histAt(i); else if (ui.hx != null && ev.pointerType === 'mouse') histAt(null); });
+  document.addEventListener('pointerdown', ev => { const i = histPt(ev); if (i != null || ui.hx != null) histAt(i); });
+  document.addEventListener('keydown', ev => {
+    if (!ev.target || ev.target.id !== 'vh') return;
+    const H = histData(); if (!H) return; const last = H.days.length - 1, cur = ui.hx != null ? ui.hx : last, st = ev.shiftKey ? 30 : 1;
+    const i = { ArrowLeft: Math.max(Graf.first(H, histOpt().range), cur - st), ArrowRight: Math.min(last, cur + st), Home: Graf.first(H, histOpt().range), End: last, Escape: null }[ev.key];
+    if (i === undefined) return; ev.preventDefault(); histAt(i);
+  });
+
+  /* ---------- kalkulačka prodeje: jen počítá, nic neukládá ---------- */
+  const numIn = v => { const x = parseFloat(String(v == null ? '' : v).replace(/[\s\u00a0\u202f]/g, '').replace(',', '.')); return isFinite(x) ? x : null; };
+  const simSyms = () => ALL.syms.filter(x => ALL.R[x].summary.total > 1e-9).sort((a, b) => (coinValUsd(b) || 0) - (coinValUsd(a) || 0));
+  const simSym = () => SYM !== 'ALL' ? SYM : simSyms().includes(ui.simSym) ? ui.simSym : simSyms()[0];
+  function simRes(sym) {
+    const r = ALL.R[sym], o = ui.sim[sym] || {}, day = o.day && o.day > r.today ? o.day : r.today, year = +day.slice(0, 4), own = numIn(o.price);
+    let used = +((state.settings.otherCryptoIncome || {})[year] || 0), prev = 0;   // limit i zisk se počítají za všechny mince dohromady
+    for (const x of ALL.syms) { const y = ALL.R[x].years[year]; if (y) { used += y.limitIncome; prev += y.incomeNon - y.costNon; } }
+    const price = own > 0 ? own : r.summary.priceCzk;
+    return Object.assign(C.simSale(r, numIn(o.qty) || 0, { day, priceCzk: price, limitUsed: used, prevGain: prev }), { price, year, used });
+  }
+  function simOut(sym) {
+    const c = COINS[sym] || {}, x = simRes(sym), dp = c.dp != null ? c.dp : 4, q = v => `<span class="amt">${C.fmtN(v, dp)}</span> ${esc(c.sy || sym)}`, lim = state.settings.limitCzk;
+    if (!(x.price > 0)) return '<div class="small warn">Chybí cena – zadej ji, nebo dej Aktualizovat.</div>';
+    if (!(x.qty > 0)) return `<div class="small mut">Bez daně můžeš${x.day > R.today ? ' k tomu dni' : ' teď'} prodat nejvýš <b>${q(x.freeMax)}</b> (${K(x.freeMax * x.price)}).</div>`;
+    const tax = x.taxable > 0.5 ? x.taxable * 0.15 : 0;
+    return `<div class="sim-v">${tax ? `<span class="pill warn">daň asi ${K(tax)}</span>` : '<span class="pill ok">bez daně</span>'} <b>dostaneš ${K(x.income)}</b> <span class="small mut">před poplatkem burzy</span></div>
+      ${x.missing > Math.pow(10, -dp) ? `<div class="small warn">Tolik nemáš – počítám s celým zůstatkem ${q(x.qty)}.</div>` : ''}
+      <table><tr><td>Drženo přes 3 roky (osvobozeno)</td><td class="n ok">${q(x.qtyEx)}</td><td class="n">${K(x.incomeEx)}</td></tr>
+      <tr><td>Mladší než 3 roky${x.qtyYoung > 0 ? `<div class="small mut">pořízeno za ${K(x.costYoung)}, ${x.incomeYoung >= x.costYoung ? 'zisk' : 'ztráta'} ${K(Math.abs(x.incomeYoung - x.costYoung))}</div>` : ''}</td><td class="n warn">${q(x.qtyYoung)}</td><td class="n">${K(x.incomeYoung)}</td></tr>
+      <tr><td>Limit ${K(lim)} za rok <span class="nomask">${x.year}</span> po prodeji</td><td class="n">${x.within ? '<span class="pill ok">v limitu</span>' : tax ? '<span class="pill bad">překročen</span>' : '<span class="pill">překročen, nevadí</span>'}</td><td class="n">${K(x.limitAfter)}</td></tr>
+      <tr><td>Zdanitelný zisk navíc</td><td></td><td class="n">${K(Math.max(0, x.taxable))}</td></tr></table>
+      ${tax ? `<div class="small" style="margin-top:6px">Bez daně je nejvýš <b>${q(x.freeMax)}</b>${x.allFrom && x.allFrom > x.day ? `, celé tohle množství od <b>${DK(x.allFrom)}</b> (všechno přes 3 roky)` : ''}. Limit se od ledna počítá znovu.</div>` : x.within ? '' : `<div class="small mut" style="margin-top:6px">Tenhle prodej je bez daně i nad limitem. Další prodej mladších mincí v tom roce už by se ale danil.</div>`}`;
+  }
+  function simCard() {
+    const sym = simSym(); if (!sym || !ALL.R[sym] || !(ALL.R[sym].summary.total > 1e-9)) return '';
+    const o = ui.sim[sym] = ui.sim[sym] || {}, c = COINS[sym] || {}, r = ALL.R[sym], p = r.summary.priceCzk, dp = p != null ? pDec(p) : 2;
+    return `<div class="card" id="simCard"><h3>Kalkulačka prodeje</h3><div class="sim">
+      ${SYM === 'ALL' ? `<label><span>Mince</span><select id="simCoin">${simSyms().map(x => `<option${x === sym ? ' selected' : ''}>${esc(x)}</option>`).join('')}</select></label>` : ''}
+      <label><span>Kolik ${esc(sym)} prodám</span><input type="text" inputmode="decimal" autocomplete="off" class="hidn" data-sim="qty" value="${esc(o.qty || '')}" placeholder="0"></label>
+      <label><span>Kdy</span><input type="date" data-sim="day" min="${r.today}" value="${esc(o.day || r.today)}"></label>
+      <label><span>Cena za 1 ${esc(sym)} v Kč</span><input type="text" inputmode="decimal" autocomplete="off" data-sim="price" value="${esc(o.price || '')}" placeholder="${p != null ? C.fmtN(p, dp) + ' (teď)' : ''}"></label></div>
+      <div class="row2"><button class="btn sec small" data-simq="free">Nejvíc bez daně</button><button class="btn sec small" data-simq="old">Jen nad 3 roky</button><button class="btn sec small" data-simq="all">Všechno</button></div>
+      <div id="simOut">${simOut(sym)}</div>
+      <p class="small mut">Zkušební výpočet, nic se neukládá. Prodává se od nejstarších (FIFO), do limitu se počítají i tvoje dosavadní prodeje ostatních mincí v tom roce. Daň je orientačně 15 % ze zisku (u vysokých příjmů 23 %). Nejsem daňový poradce.</p></div>`;
+  }
+
+  /* ---------- průvodce příchozími bez dokladu ---------- */
+  const INC_SMALL = 5, incSmall = e => isADA() ? e.qty <= INC_SMALL : e.valueCzk != null && e.valueCzk <= 100;
+  const incSwap = e => !!(e.swap && e.swap.dir === 'tok2ada');
+  function incLists() {
+    const all = R.events.filter(e => e.rk === 'incoming' && !e.overridden && e.qty > 0), left = all.filter(e => !e.okd), rest = left.filter(e => !incSwap(e));
+    return { left, done: all.length - left.length, swap: left.filter(incSwap), small: rest.filter(incSmall), big: rest.filter(e => !incSmall(e)).sort((a, b) => b.qty - a.qty) };
+  }
+  const incSum = a => `${a.length}× · ${N(a.reduce((x, e) => x + e.qty, 0))} ${SY}`;
+  function incCard() {
+    const L = incLists(); if (!L.left.length && !L.done) return '';
+    const undo = ui.incUndo && ui.incUndo.sym === SYM ? ` <button class="btn sec small" id="incUndo">Vzít zpět poslední změnu</button>` : '';
+    const again = L.done ? `<div class="small mut" style="margin-top:8px">Potvrzeno ${L.done}× <button class="btn sec small" id="incAgain">zrušit potvrzení</button></div>` : '';
+    if (!L.left.length) return `<div class="card" id="incCard"><h3>Příchozí bez dokladu</h3><span class="pill ok">vše projité</span>${undo}${again}</div>`;
+    const bulk = (a, k, t, why) => a.length ? `<div class="inc-g"><div><b>${t}</b> <span class="small mut">${incSum(a)}</span><div class="small mut">${why}</div></div><button class="btn small" data-incall="${k}">Potvrdit všechny (${a.length})</button></div>` : '';
+    const show = ui.incAll ? L.big : L.big.slice(0, 8), ex = COIN().ex;
+    const row = e => { const from = C.exemptFrom(e.acqDay), ok = R.today >= from, ed = ui.incEdit === e.id;
+      return `<div class="inc-r"><div class="inc-m"><b>${N(e.qty)} ${SY}</b> <span class="nomask">${DK(e.day)}</span> <span class="pill ${ok ? 'ok' : 'warn'}">${ok ? 'přes 3 roky' : 'bez daně od ' + DK(from)}</span><div class="small mut">${e.valueCzk != null ? 'ten den ' + K(e.valueCzk) : 'bez ceny'}${e.tok ? ' · přišlo s tokenem' : ''}${e.hash && ex ? ` · <a class="mut" href="${ex.tx}${esc(e.hash)}" target="_blank" rel="noopener">transakce</a>` : ''}</div></div>
+        <div class="inc-b"><button class="btn sec small" data-inc="ok" data-id="${esc(e.id)}">Nechat tak</button><button class="btn sec small${ed ? ' on' : ''}" data-inc="buy" data-id="${esc(e.id)}">Koupil jsem</button><button class="btn sec small" data-inc="income" data-id="${esc(e.id)}">Dostal jsem</button></div>
+        ${ed ? `<div class="inc-f"><label><span>Datum nákupu</span><input type="date" id="incDay" max="${e.day}" value="${esc(e.day)}"></label><label><span>Zaplaceno Kč</span><input type="text" inputmode="decimal" autocomplete="off" id="incCzk" placeholder="${e.valueCzk != null ? 'nevím = tržní cena' : ''}"></label><button class="btn small" data-incsave="${esc(e.id)}">Uložit</button><button class="btn sec small" id="incCancel">Zrušit</button></div>` : ''}</div>`; };
+    return `<div class="card" id="incCard"><h3>Příchozí bez dokladu</h3>
+      <p class="small">Appka neví, kde se tyhle ${SYM} vzaly. Bere je jako nabyté v den příchodu za tehdejší cenu. Když tak zůstanou, stačí je potvrdit – <b>výpočet se tím nemění</b>, appka se jen přestane ptát. Zbývá ${incSum(L.left)}.${undo}</p>
+      ${bulk(L.small, 'small', isADA() ? `Drobné do ${INC_SMALL} ${SY}` : 'Drobné do 100 Kč', isADA() ? 'většinou ADA, která přišla spolu s tokenem' : 'malé částky, které na daních skoro nic nezmění')}
+      ${bulk(L.swap, 'swap', 'Směna tokenu za ' + SYM, 'nabyto v den směny – tak je to správně')}
+      ${L.big.length ? `<div class="inc-g"><div><b>Větší, od největší</b> <span class="small mut">${incSum(L.big)}</span></div>${L.big.length > 1 ? `<button class="btn sec small" data-incall="big">Potvrdit všechny (${L.big.length})</button>` : ''}</div>${show.map(row).join('')}
+      ${L.big.length > 8 ? `<button class="btn sec small" id="incMore" style="margin-top:8px">${ui.incAll ? 'ukázat jen 8 největších' : `ukázat všech ${L.big.length}`}</button>` : ''}
+      <p class="small mut"><b>Koupil jsem</b> = zadáš den a cenu nákupu, 3 roky se počítají od něj a částka přibude do čistého vkladu. <b>Dostal jsem</b> = dar, odměna nebo airdrop; pozor, to může být příjem k danění a appka ho do daní nepočítá. Přišlo to z tvé jiné peněženky nebo burzy? Přidej ji radši v Nastavení, převod se spáruje sám.</p>` : ''}${again}</div>`;
+  }
+  /** co změna udělala s daněmi a časovým testem (aby se nic nezměnilo potichu) */
+  const taxSnap = () => { const y = {}; for (const x of ALL.syms) for (const o of Object.values(ALL.R[x].years)) y[o.year] = (y[o.year] || 0) + (o.taxableSales || 0); return { old: R.summary.oldAda, y }; };
+  function taxDiff(a, b) {
+    const t = []; if (Math.abs(a.old - b.old) > Math.max(COIN().minAmt / 100, 1e-8)) t.push(`přes 3 roky ${N(a.old)} ${SY} → ${N(b.old)} ${SY}`);
+    for (const k of new Set([...Object.keys(a.y), ...Object.keys(b.y)])) if (Math.abs((a.y[k] || 0) - (b.y[k] || 0)) > 0.5) t.push(`zdanitelný zisk za rok ${k}: ${K(a.y[k] || 0)} → ${K(b.y[k] || 0)}`);
+    return t.length ? 'Změnilo se: ' + t.join('; ') + '.' : 'Na daních ani na časovém testu se nic nezměnilo.';
+  }
+  async function incSet(ids, patch, msg) {
+    const a = taxSnap(), old = ids.map(id => [id, OVR()[id] ? Object.assign({}, OVR()[id]) : null]);
+    for (const id of ids) setOv(id, Object.assign({}, OVR()[id], patch));
+    ui.incUndo = { sym: SYM, old }; ui.incEdit = null;
+    await save(); render(); status(msg + ' ' + taxDiff(a, taxSnap())); if (hideAmt) maskAmounts($('#status'));
+  }
+
   /* ---------- Portfolio (vždy nahoře na Přehledu) ---------- */
   function vPortfolio(s) {
     if (!isADA()) {
@@ -966,7 +1090,7 @@
   const INFO_W = new Set(['incoming', 'gone', 'custodial']);
   /** evidence sedí se skutečností (žádný rozdíl ani chybějící nákup) */
   const evOk = () => !(R.warnings || []).some(w => w.type === 'gap' || w.type === 'shortfall');
-  const infoBox = () => (R.warnings || []).filter(w => INFO_W.has(w.type)).map(w => `<div class="warnbox">ℹ ${esc(w.text)}</div>`).join('');
+  const infoBox = () => (R.warnings || []).filter(w => INFO_W.has(w.type) && w.type !== 'incoming').map(w => `<div class="warnbox">ℹ ${esc(w.text)}</div>`).join('');
   const discList = () => { const ign = state.settings.ignoredWallets || {}; return (R.discovered || []).filter(d => !ign[d.stake]); };
   function discBox() {
     const L = discList(); if (!L.length) return '';
@@ -975,7 +1099,7 @@
 
   function vPohyby() {
     let list = R.events.filter(e => e.rk !== 'reward');
-    const isTodo = e => !e.overridden && e.ada >= COIN().minAmt && (e.rk === 'incoming' || ((e.flow === 'withdraw' || e.flow === 'deposit') && e.unmatched));
+    const isTodo = e => !e.overridden && !e.okd && e.ada >= COIN().minAmt && (e.rk === 'incoming' || ((e.flow === 'withdraw' || e.flow === 'deposit') && e.unmatched));
     if (ui.onlyTodo) list = list.filter(isTodo);
     if (ui.q) { const q = ui.q.toLowerCase(); list = list.filter(e => (e.source + ' ' + e.note + ' ' + (e.hash || '')).toLowerCase().includes(q)); }
     const todo = R.events.filter(isTodo).length;
@@ -987,7 +1111,7 @@
       const cur = (OVR()[e.id] || {}).kind || '';
       return `<select data-ov="${esc(e.id)}">${base.map(([v, t]) => `<option value="${v}" ${v === cur ? 'selected' : ''}>${t}</option>`).join('')}</select>`;
     };
-    return `${evOk() ? infoBox() : ''}${discBox()}<div class="card"><div class="filters">
+    return `${incCard()}${evOk() ? infoBox() : ''}${discBox()}<div class="card"><div class="filters">
       <label><input type="checkbox" id="onlyTodo" ${ui.onlyTodo ? 'checked' : ''}> jen k vyřešení (${todo}: příchozí bez dokladu, nespárované výběry/vklady burz)</label>
       <input type="text" id="q" placeholder="hledat (burza, hash…)" value="${esc(ui.q)}">
       <button class="btn sec small" data-exp="events">Export CSV</button></div>
@@ -1001,7 +1125,7 @@
         const auto = e.flow && !e.overridden ? (e.rk === 'incoming' ? `<div class="small warn">nabyto v den příchodu: ${N(e.qty, 2)} ${SY}${e.coveredAda > 1e-6 ? ` (+ ${N(e.coveredAda, 2)} ${SY} návrat vlastních)` : ''}</div>` : (!e.match ? '<div class="small mut">vlastní převod</div>' : '')) : '';
         const extra = (e.rk === 'buy' || e.rk === 'income' || e.rk === 'incoming') && e.flow ? `<div class="row2 small">nabyto <input type="text" size="10" placeholder="RRRR-MM-DD" data-acq="${esc(e.id)}" value="${esc(ov.acqDate || '')}"> cena Kč <input type="number" style="width:90px" data-czk="${esc(e.id)}" value="${ov.czk != null ? ov.czk : ''}"></div>` : '';
         const sellCzk = e.rk === 'sell' && e.flow ? `<div class="row2 small">příjem Kč <input type="number" style="width:90px" data-czk="${esc(e.id)}" value="${ov.czk != null ? ov.czk : ''}" placeholder="tržní"></div>` : '';
-        return `<tr class="${isTodo(e) ? 'unm' : ''}"><td>${D(e.date)}</td><td>${esc(e.source)}</td><td>${esc(typ)}${swapTxt}${auto}${destTxt}${e.match ? `<div class="small mut">↔ ${esc(e.matchSrc || (e.match.startsWith('c:') ? 'peněženka' : ''))}</div>` : ''}</td>
+        return `<tr class="${isTodo(e) ? 'unm' : ''}"><td>${D(e.date)}</td><td>${esc(e.source)}</td><td>${esc(typ)}${e.okd && e.rk === 'incoming' ? ' <span class="pill ok">potvrzeno</span>' : ''}${swapTxt}${auto}${destTxt}${e.match ? `<div class="small mut">↔ ${esc(e.matchSrc || (e.match.startsWith('c:') ? 'peněženka' : ''))}</div>` : ''}</td>
         <td class="n">${N(e.ada, 6)}</td><td class="n">${e.valueCzk != null && e.rk !== 'transfer' ? N(e.valueCzk, 2) : ''}</td>
         <td class="small">${esc(e.note || '')}${e.hash ? `<div><a class="mut" href="${COIN().ex ? COIN().ex.tx : '#'}${esc(e.hash)}" target="_blank" rel="noopener">${esc(e.hash.slice(0, 12))}…</a></div>` : ''}</td>
         <td>${e.flow || e.source !== 'Peněženka' ? opts(e) : ''}${extra}${sellCzk}</td></tr>`;
@@ -1194,7 +1318,7 @@
     const lossTxt = rows.filter(x => x.g && x.g.gain < -0.5).map(x => `${esc(x.sym)} ${SG(x.g.gain, MK)}`).join(', ');
     const gainDonut = gainItems.length && window.Report ? Report.donut(gainItems, { title: 'Zisk podle mince', fmt: v => MK(v), center: tg.n ? SG(tg.gain, MK) : null }) + (lossTxt ? `<div class="small mut">Ve ztrátě (mimo koláč): ${lossTxt}</div>` : '') : '';
     const pcCharts = `<div class="pc-only pc-charts">${chartsCard(rows.map(x => x.sym), allToks.filter(t => !t.hidden), gainDonut)}</div>`;
-    return `${taprootCard(true)}${stakeCard(true)}${sigCard('ADA', true)}${sigCard('SOL', true)}${kpis}${mTotal}${changeCard(null)}${priceTiles()}${pcCharts}<div class="allgrid"><div class="card agport"><h3>Všechny mince – portfolio</h3>${mList}<div class="tw hide-m"><table><tr><th>Mince</th><th class="n">Množství</th><th class="n">Cena</th><th class="n">Hodnota</th><th class="n">Podíl</th><th class="n">1 h</th><th class="n">24 h</th><th class="n">7 dní</th><th class="n">Zisk od začátku</th><th class="n">Čistý vklad</th><th class="n" title="Příchozí bez doloženého nákupu – oceněné v den příchodu, do vkladu se nepočítají">Bez nákupu</th><th class="n">> 3 roky</th><th class="n">≤ 3 roky</th><th></th></tr>
+    return `${taprootCard(true)}${stakeCard(true)}${sigCard('ADA', true)}${sigCard('SOL', true)}${kpis}${mTotal}${changeCard(null)}${priceTiles()}${histCard(tokUsd)}${pcCharts}<div class="allgrid"><div class="card agport"><h3>Všechny mince – portfolio</h3>${mList}<div class="tw hide-m"><table><tr><th>Mince</th><th class="n">Množství</th><th class="n">Cena</th><th class="n">Hodnota</th><th class="n">Podíl</th><th class="n">1 h</th><th class="n">24 h</th><th class="n">7 dní</th><th class="n">Zisk od začátku</th><th class="n">Čistý vklad</th><th class="n" title="Příchozí bez doloženého nákupu – oceněné v den příchodu, do vkladu se nepočítají">Bez nákupu</th><th class="n">> 3 roky</th><th class="n">≤ 3 roky</th><th></th></tr>
       ${rows.map(x => `<tr><td><b>${esc(x.sym)}</b> <span class="small mut">${esc(x.c.name || '')}</span></td><td class="n">${C.fmtN(x.qty, x.c.dp || 4)}</td><td class="n">${PU(x.s.priceUsd)}</td><td class="n"><b>${MU(x.val)}</b></td><td class="n small">${share(x.val)}</td>${changeCells(x.sym)}<td class="n" title="${x.g ? esc(sinceTip(x.g)) : ''}">${x.g && x.g.gain != null ? `${x.g.pct != null ? `<b class="${CLS(x.g.gain)}">${PCT(x.g.pct)}</b><br>` : ''}<span class="small ${CLS(x.g.gain)}">${SG(x.g.gain, MK)}</span>` : '<span class="mut">–</span>'}</td>
         <td class="n">${x.g && Math.abs(x.g.net) > 0.5 ? (x.g.net > 0 ? MK(x.g.net) : `<span class="small">vybráno o ${MK(-x.g.net)} víc</span>`) : '<span class="mut">–</span>'}</td><td class="n mut">${x.g && x.g.invEst > 0.5 ? MK(x.g.invEst) : '–'}</td>
         <td class="n ok">${C.fmtN(x.s.oldAda, x.c.dp || 4)}</td><td class="n warn">${C.fmtN(x.s.youngAda, x.c.dp || 4)}</td><td><button class="btn sec small" data-coin="${esc(x.sym)}">otevřít</button></td></tr>`).join('')}
@@ -1209,7 +1333,7 @@
         <div class="bar"><div style="width:${pct}%;background:${pct >= 100 ? 'var(--bad)' : 'var(--acc)'}"></div></div>
         <table>${rows.filter(x => x.ownIncome > 0).map(x => `<tr><td>${esc(x.sym)}</td><td class="n">${K(x.ownIncome)}</td></tr>`).join('') || '<tr><td class="mut">Letos zatím žádné prodeje.</td></tr>'}
         <tr><td><b>Zbývá do limitu</b></td><td class="n"><b class="${used > lim ? 'bad' : 'ok'}">${K(Math.max(0, lim - used))}</b></td></tr></table>
-        <p class="small mut">Limit je ze zákona společný pro všechny kryptoaktiva – appka ho u každé mince počítá včetně prodejů ostatních mincí. Prodeje krypta, které appka nevidí, zadej u ADA v záložce Daně (sloupec „Krypto mimo appku“).</p></div></div>
+        <p class="small mut">Limit je ze zákona společný pro všechny kryptoaktiva – appka ho u každé mince počítá včetně prodejů ostatních mincí. Prodeje krypta, které appka nevidí, zadej u ADA v záložce Daně (sloupec „Krypto mimo appku“).</p></div>${simCard()}</div>
       <div class="card agyears"><h3>Příjmy z prodejů po letech (všechny mince)</h3><div class="tw"><table><tr><th>Rok</th>${rows.map(x => `<th class="n">${esc(x.sym)}</th>`).join('')}<th class="n">Celkem</th><th>Limit</th><th class="n">Staking (Kč)</th></tr>
         ${yl.map(o => `<tr><td><b>${o.year}</b></td>${rows.map(x => `<td class="n">${o.by[x.sym] ? K(o.by[x.sym]) : ''}</td>`).join('')}<td class="n"><b>${K(o.tot)}</b></td><td>${o.year < 2025 ? (o.tot ? '<span class="pill">před 2025</span>' : '') : (o.tot ? (o.lim + (+((state.settings.otherCryptoIncome || {})[o.year] || 0)) <= lim ? '<span class="pill ok">v limitu</span>' : '<span class="pill bad">překročen</span>') : '')}${o.year >= 2025 && o.old > 0.5 ? `<div class="small mut">${K(o.old)} do 14. 2. 2025 se do limitu nepočítá</div>` : ''}</td><td class="n">${o.rewards ? K(o.rewards) : ''}</td></tr>`).join('')}</table></div></div></div>`;
   }
@@ -1397,8 +1521,8 @@
       b.classList.toggle('hidden', hide);
     });
     if ((allMode && tab !== 'prehled' && tab !== 'nastaveni' && tab !== 'casovy') || (!allMode && tab === 'casovy') || (tab === 'odmeny' && !hasRw)) tab = 'prehled';
-    document.body.classList.toggle('allmode', allMode);
-    $('#view').innerHTML = viewFn()();
+    document.body.classList.toggle('allmode', allMode); document.body.classList.toggle('hideamt', hideAmt);
+    ui.hx = null; $('#view').innerHTML = viewFn()(); fitHist();
     document.querySelectorAll('#tabs button').forEach(b => b.classList.toggle('on', b.dataset.tab === tab && !b.dataset.goto));
     $('#btnCur').textContent = CURL[CUR()] + ' ⇄';
     $('#btnTheme').innerHTML = state.settings.theme === 'light'
@@ -1576,6 +1700,28 @@
     if (t.closest && t.closest('#btnEye')) { hideAmt = !hideAmt; try { localStorage.setItem('ks-hide', hideAmt ? '1' : '0'); } catch (e) { /* nic */ } return render(); }
     if (t.dataset && t.dataset.ctf) { ui.ctF = t.dataset.ctf; return render(); }
     if (t.id === 'ctDone') { ui.ctDone = !ui.ctDone; return render(); }
+    if (t.dataset && t.dataset.hr) { state.settings.histRange = t.dataset.hr; await save(); return render(); }
+    if (t.dataset && t.dataset.simq) {
+      const sym = simSym(), x = simRes(sym), s = ALL.R[sym].summary, dp = (COINS[sym] || {}).dp != null ? COINS[sym].dp : 4, m = Math.pow(10, dp);
+      const q = { free: x.freeMax, old: x.exAll, all: s.total }[t.dataset.simq];
+      (ui.sim[sym] = ui.sim[sym] || {}).qty = C.fmtN((t.dataset.simq === 'all' ? Math.ceil(q * m - 1e-6) : Math.floor(q * m + 1e-6)) / m, dp); return render();
+    }
+    if (t.id === 'goInc') { tab = 'pohyby'; render(); const c = document.getElementById('incCard'); if (c) c.scrollIntoView({ block: 'start' }); return; }
+    if (t.id === 'incMore') { ui.incAll = !ui.incAll; return render(); }
+    if (t.id === 'incCancel') { ui.incEdit = null; return render(); }
+    if (t.id === 'incAgain') { const ids = R.events.filter(e => e.okd && e.rk === 'incoming').map(e => e.id); for (const id of ids) { const o = Object.assign({}, OVR()[id]); delete o.ok; setOv(id, o); } ui.incUndo = null; await save(); render(); return status('Potvrzení zrušeno, výpočet se tím nemění.'); }
+    if (t.id === 'incUndo') { const a = taxSnap(), u = ui.incUndo; ui.incUndo = null; for (const [id, o] of u.old) setOv(id, o || {}); await save(); render(); status('Vráceno zpět. ' + taxDiff(a, taxSnap())); if (hideAmt) maskAmounts($('#status')); return; }
+    if (t.dataset && t.dataset.incall) { const ids = incLists()[t.dataset.incall].map(e => e.id); return incSet(ids, { ok: 1 }, `Potvrzeno ${ids.length}×.`); }
+    if (t.dataset && t.dataset.inc) {
+      if (t.dataset.inc === 'buy') { ui.incEdit = ui.incEdit === t.dataset.id ? null : t.dataset.id; return render(); }
+      return t.dataset.inc === 'ok' ? incSet([t.dataset.id], { ok: 1 }, 'Potvrzeno.') : incSet([t.dataset.id], { kind: 'income', part: 1 }, 'Uloženo jako „dostal jsem“.');
+    }
+    if (t.dataset && t.dataset.incsave) {
+      const e = R.events.find(x => x.id === t.dataset.incsave), day = $('#incDay').value, raw = $('#incCzk').value.trim(), czk = numIn(raw);
+      if (!e || !/^\d{4}-\d{2}-\d{2}$/.test(day) || day > e.day || day < '2009-01-03') return status('Zadej den nákupu – nejpozději den, kdy ti mince přišly.');
+      if (raw && (czk == null || czk < 0)) return status('Cenu zadej jako číslo v korunách, nebo ji nech prázdnou.');
+      return incSet([e.id], Object.assign({ kind: 'buy', part: 1, acqDate: day }, czk != null ? { czk } : {}), 'Uloženo jako nákup.');
+    }
     if (t.id === 'log' && !busy) { t.classList.add('hidden'); return; }
     if (t.id === 'btnSync') return doSync();
     if (t.id === 'toggleLog') return $('#log').classList.toggle('hidden');
@@ -1661,6 +1807,7 @@
     if (t.id === 'coinSel') { state.coin = t.value; await save(); return render(); }
     if (t.id === 'restore' && t.files[0]) return applyBackup(JSON.parse(await readText(t.files[0])), 'Obnoveno ze zálohy.');
     if (t.id === 'ySel') { ui.year = t.value; return render(); }
+    if (t.id === 'simCoin') { ui.simSym = t.value; return render(); }
     if (t.id === 'onlyTodo') { ui.onlyTodo = t.checked; return render(); }
     // pole adres: jen uložit, NEpřekreslovat (jinak by zmizelo tlačítko, na které se právě kliká)
     if (t.id === 'stakes' || t.id === 'token' || t.id === 'cgKey') { readStakeInputs(); await save(); return; }
@@ -1676,6 +1823,10 @@
     if (t.dataset.acq) { const o = OVR()[t.dataset.acq] || {}; const v = t.value.trim(); if (/^\d{4}-\d{2}-\d{2}$/.test(v)) o.acqDate = v; else delete o.acqDate; setOv(t.dataset.acq, o); }
     if (t.dataset.czk) { const o = OVR()[t.dataset.czk] || {}; const v = t.value.trim(); if (v !== '') o.czk = +v; else delete o.czk; setOv(t.dataset.czk, o); }
     await save(); render();
+  });
+  document.addEventListener('input', ev => {
+    const k = ev.target.dataset && ev.target.dataset.sim; if (!k || !ALL) return;
+    const sym = simSym(), o = ui.sim[sym] = ui.sim[sym] || {}, out = $('#simOut'); o[k] = ev.target.value; if (out) setHTML(out, simOut(sym), true);
   });
   document.addEventListener('input', ev => { if (ev.target.id === 'q') { ui.q = ev.target.value; clearTimeout(ui._t); ui._t = setTimeout(() => { render(); const q = $('#q'); if (q) { q.focus(); q.setSelectionRange(q.value.length, q.value.length); } }, 300); } });
   function readStakeInputs() {

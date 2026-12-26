@@ -547,7 +547,7 @@
         continue;
       }
       if (implicitBuy(e)) { floating += e.ada; const f = { e, rem: e.ada, implicit: true }; fq.push(f); fAll.push(f); continue; }
-      const ov = overrides[e.id]; if (ov && ov.kind) continue;
+      const ov = overrides[e.id]; if (ov && ov.kind && !ov.part) continue;
       if (e.kind === 'withdraw' || e.kind === 'chain_out') { const q = (e.kind === 'withdraw' && e.net != null) ? e.net : e.ada; floating += q; const f = { e, rem: q }; fq.push(f); fAll.push(f); }
       else {
         const cov = Math.min(floating, e.ada); floating -= cov; e.coveredAda = cov;
@@ -578,10 +578,13 @@
       let k = e.kind;
       if (FLOWK.has(k)) { e.flow = k; k = e.autoKind || (e.autoIncoming ? 'incoming' : 'transfer'); e.unmatched = !e.match; }
       const ov = overrides[e.id];
-      if (ov && ov.kind) { e.overridden = true; k = ov.kind; }
-      e.qty = (!e.overridden && e.autoKind && k === e.autoKind) ? e.autoQty : (k === 'incoming' ? (e.acqAda != null ? e.acqAda : e.ada) : e.ada);
+      // part = volba z průvodce příchozími: týká se jen části bez dokladu; když se příchozí později spáruje jako vlastní převod, neplatí
+      const part = !!(ov && ov.part);
+      if (ov && ov.kind && (!part || e.autoIncoming)) { e.overridden = true; k = ov.kind; }
+      e.qty = (!e.overridden && e.autoKind && k === e.autoKind) ? e.autoQty : (k === 'incoming' || part ? (e.acqAda != null ? e.acqAda : e.ada) : e.ada);
       e.rk = k;
       e.acqDay = (ov && ov.acqDate) || e.day;
+      if (ov && ov.ok) e.okd = true;   // uživatel potvrdil, že to tak má zůstat – výpočet se nemění, jen už se na to neptá
       if (ov && isFinite(ov.czk) && ov.czk !== null && ov.czk !== '') e.manualCzk = +ov.czk;
     }
 
@@ -608,7 +611,7 @@
       const g25 = gone.filter(e => e.day >= TAX_FROM);
       warnings.push({ type: 'gone', text: `${gone.length} odchozích pohybů (${fmtN(gone.reduce((a, e) => a + e.qty, 0), DP)} ${SYM}) odešlo na cizí adresy a nevrátilo se – evidence je odepisuje bez příjmu, aby seděla se skutečným zůstatkem. Pokud šlo o prodej nebo směnu, označ je v „Kam odešly ${SYM}“ jako Burza/prodej; pokud o tvoji jinou peněženku, přidej ji.` + (g25.length ? ` Pozor: ${g25.length} z nich (${fmtN(g25.reduce((a, e) => a + e.qty, 0), DP)} ${SYM}) je z 15. 2. 2025 nebo novější – případný prodej by se počítal do limitu 100 000 Kč.` : '') });
     }
-    const inc = evs.filter(e => e.rk === 'incoming' && !e.overridden);
+    const inc = evs.filter(e => e.rk === 'incoming' && !e.overridden && !e.okd);
     if (inc.length) warnings.push({ type: 'incoming', text: `${inc.length} příchozích transakcí (${fmtN(inc.reduce((a, e) => a + e.qty, 0), DP)} ${SYM}) nemá doložený nákup – berou se jako nabyté v den příchodu za tržní cenu. Pro skutečné datum a cenu nákupu (časový test!) nahraj v Nastavení exporty z burz.` });
     if (missingPrice.size) warnings.push({ type: 'price', text: `Chybí cena ${SYM}/kurz pro ${missingPrice.size} dní (např. ${[...missingPrice].sort()[0]}). Spusť Aktualizovat.` });
 
@@ -624,6 +627,9 @@
     });
     const lots = [], sales = [];
     let shortfall = 0;
+    // vývoj v čase: po každém dni s pohybem množství, čistý vklad (nákupy − prodeje) a příchozí bez dokladu
+    const hist = [], h = { q: 0, net: 0, est: 0 };
+    const mark = d => { const l = hist[hist.length - 1]; if (l && l.d >= d) Object.assign(l, h); else hist.push(Object.assign({ d }, h)); };
     for (const e of flow) {
       if (ACQK.has(e.rk)) {
         let cost;
@@ -631,6 +637,8 @@
         else if (e.rk === 'refund') cost = 0;
         else cost = (e.valueCzk || 0) + (e.feeCzk || 0);
         lots.push({ id: e.id, day: e.acqDay, kind: e.rk, source: e.source, ada0: e.qty, ada: e.qty, costPer: e.qty > 0 ? cost / e.qty : 0, note: e.note });
+        h.q += e.qty; if ((e.rk === 'buy' || e.rk === 'incoming') && e.valueCzk != null) h[e.rk === 'buy' ? 'net' : 'est'] += e.valueCzk + (e.feeCzk || 0);
+        mark(e.acqDay);
       } else {
         const Q = e.qty != null ? e.qty : e.ada;
         let need = Q; const parts = [];
@@ -654,6 +662,8 @@
           sales.push({ id: e.id, day: e.day, old, year: +e.day.slice(0, 4), source: e.source, ada: Q, income: e.valueCzk || 0, valueSrc: e.valueSrc, swap: e.swap, incomeExempt: incEx, incomeNon: incNon, costNon: costNon + feeAlloc, costAll, adaExempt: adaEx, adaNon, parts, note: e.note });
         }
         e.parts = parts;
+        h.q = Math.max(0, h.q - (Q - Math.max(0, need))); if (e.rk === 'sell') h.net -= e.valueCzk || 0;
+        mark(e.day);
       }
     }
     if (shortfall > 1e-6) warnings.push({ type: 'shortfall', text: `Prodeje/poplatky převyšují evidované nákupy o ${fmtN(shortfall, DP)} ${SYM} – chybí nějaký nákup (import burzy) nebo příchozí transakce označená jako nákup/příjem.` });
@@ -742,7 +752,7 @@
     const destinations = Object.values(dests).sort((a, b) => b.ada - a.ada);
     if (disc.length && SYM === 'ADA') warnings.push({ type: 'wallet', text: `Nalezeno ${disc.length} dalších peněženek, kam šly výběry z burz – přidej je v Nastavení, ať je portfolio kompletní.` });
     return {
-      version: VERSION, today, settings: S, events: evs.sort((a, b) => b.date - a.date), lots: open, allLots: lots, sales, years, warnings, unmatched, discovered: disc, destinations, sym: SYM, dp: DP, minAmt: MINAMT,
+      version: VERSION, today, settings: S, events: evs.sort((a, b) => b.date - a.date), lots: open, allLots: lots, sales, hist, years, warnings, unmatched, discovered: disc, destinations, sym: SYM, dp: DP, minAmt: MINAMT,
       summary: reprice({ total, oldAda, youngAda, dayUsd, usdCzk, eurCzk, lastPriceDay, year: cy, usedLimit: used100, remaining, unlock, avgHeldDays: avgHeld, exchanges: exch, chainBalance: chainBal, actual, gap, shortfall }, input.live, S)
     };
   }
@@ -894,7 +904,56 @@
     return { name, amount: fmtN(qty / Math.pow(10, d), d ? Math.min(d, 4) : 0) };
   }
 
-  const API = { VERSION, TAX_FROM, reprice, tokenLabel, tokenParts, tokenLots, epochStart, dayKey, dayToMs, addDays, addYears, exemptFrom, daysBetween, parseDate, parseNum, parseCSV, importFile, mergeImports, chainEvents, priceApi, compute, parseKlines, parseCnbYear, reduceTx, normRewards, bech32Valid, stakeFromAddress, b32decode, fmtN };
+  /** vývoj hodnoty po dnech, od prvního pohybu do dneška. items: [{ sym, hist, prices: { ada_usd, cnb } }], cur = CZK / USD / EUR
+      -> { days, val (hodnota), net (čistý vklad), est (příchozí bez dokladu), gaps: { mince: poslední den, kdy chybí cena } }
+      hodnota = množství podle evidence × cena toho dne; vklady se do USD a EUR přepočítají kurzem dne, kdy k nim došlo */
+  function history(items, today, cur) {
+    const L = items.filter(x => x.hist && x.hist.length); if (!L.length) return null;
+    const first = L.map(x => x.hist[0].d).sort()[0], t0 = Date.parse(first), n = Math.round((Date.parse(today) - t0) / DAY) + 1;
+    if (!(n > 1)) return null;
+    const days = Array.from({ length: n }, (_, i) => new Date(t0 + i * DAY).toISOString().slice(0, 10));
+    const val = new Float64Array(n), net = new Float64Array(n), est = new Float64Array(n), gaps = {};
+    const daily = (m, max) => { m = m || {}; let v = null; for (let b = 1; b <= max && v == null; b++) { const x = m[addDays(first, -b)]; if (x != null) v = x; } return days.map(d => (v = m[d] != null ? m[d] : v)); };
+    const cnb = L[0].prices.cnb || {}, one = days.map(() => 1), czk = cur === 'USD' || cur === 'EUR' ? daily(cnb[cur], 12) : one;   // kolik Kč stojí 1 jednotka zvolené měny
+    const usd = cur === 'USD' ? one : daily(cnb.USD, 12).map((r, i) => r == null || czk[i] == null ? null : r / czk[i]);             // 1 USD ve zvolené měně
+    for (const x of L) {
+      const p = daily(x.prices.ada_usd, 7); let k = 0, q = 0, c0 = 0, e0 = 0, cn = 0, ce = 0;
+      for (let i = 0; i < n; i++) {
+        while (k < x.hist.length && x.hist[k].d <= days[i]) { const c = x.hist[k++], r = czk[i] || 1; q = c.q; cn += (c.net - c0) / r; ce += (c.est - e0) / r; c0 = c.net; e0 = c.est; }
+        if (q > 1e-9) { if (p[i] == null || usd[i] == null) gaps[x.sym] = days[i]; else val[i] += q * p[i] * usd[i]; }
+        net[i] += cn; est[i] += ce;
+      }
+    }
+    return { days, val, net, est, gaps, cur: cur || 'CZK' };
+  }
+
+  /** zkušební prodej (nic neukládá): FIFO z otevřených lotů, časový test ke dni prodeje, společný limit a zdanitelný zisk.
+      o: { day, priceCzk, limitUsed (čerpání limitu v roce prodeje za všechny mince), prevGain (zisk z prodejů mladších mincí v tom roce) } */
+  function simSale(R, qty, o) {
+    const S = R.settings, day = o.day || R.today, P = o.priceCzk || 0, used = o.limitUsed || 0;
+    const r = { day, qty: 0, missing: 0, qtyEx: 0, qtyYoung: 0, cost: 0, costYoung: 0, allFrom: null };
+    let need = Math.max(0, +qty || 0), exAll = 0, youngAll = 0;
+    for (const l of R.lots) {
+      const from = exemptFrom(l.day), ex = day >= from; if (ex) exAll += l.ada; else youngAll += l.ada;
+      if (need <= EPS) continue;
+      const t = Math.min(l.ada, need), c = t * l.costPer; need -= t; r.qty += t; r.cost += c;
+      if (ex) r.qtyEx += t; else { r.qtyYoung += t; r.costYoung += c; }
+      if (!r.allFrom || from > r.allFrom) r.allFrom = from;
+    }
+    if (need > 1e-6) r.missing = need;
+    r.income = r.qty * P; r.incomeEx = r.qtyEx * P; r.incomeYoung = r.qtyYoung * P;
+    const taxed = (lim, gain) => lim <= S.limitCzk ? 0 : Math.max(0, gain);
+    r.limitAfter = used + (S.includeExemptInLimit ? r.income : r.incomeYoung); r.within = r.limitAfter <= S.limitCzk;
+    r.taxable = taxed(r.limitAfter, (o.prevGain || 0) + r.incomeYoung - r.costYoung) - taxed(used, o.prevGain || 0);
+    // nejvíc bez daně: vše osvobozené časovým testem + mladší do zbytku limitu
+    const rest = Math.max(0, S.limitCzk - used - (S.includeExemptInLimit ? exAll * P : 0));
+    r.freeMax = exAll + (P > 0 ? Math.min(youngAll, rest / P) : 0); r.exAll = exAll;
+    // letošní zisk z mladších mincí je zatím bez daně jen díky limitu: ani osvobozené pak nesmí limit přelít
+    if (S.includeExemptInLimit && P > 0 && used <= S.limitCzk && (o.prevGain || 0) > 0.5) r.freeMax = Math.min(r.freeMax, (S.limitCzk - used) / P);
+    return r;
+  }
+
+  const API = { VERSION, TAX_FROM, history, simSale, reprice, tokenLabel, tokenParts, tokenLots, epochStart, dayKey, dayToMs, addDays, addYears, exemptFrom, daysBetween, parseDate, parseNum, parseCSV, importFile, mergeImports, chainEvents, priceApi, compute, parseKlines, parseCnbYear, reduceTx, normRewards, bech32Valid, stakeFromAddress, b32decode, fmtN };
   if (typeof module !== 'undefined' && module.exports) module.exports = API;
   root.AdaCore = API;
 })(typeof window !== 'undefined' ? window : globalThis);
