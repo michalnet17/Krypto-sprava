@@ -2,6 +2,11 @@
    Odtud se bere popis na GitHubu, lišta s aktualizací i historie v Nastavení.
    Formát: "## verze (datum)" a pod tím řádky "- …", srozumitelně pro uživatele, bez zpětných apostrofů. */
 window.ZMENY = `
+## 0.6.16 (26. 12. 2026)
+- Graf vývoje hodnoty od prvního nákupu: hodnota a čistý vklad po dnech, za všechny mince i pro každou zvlášť. Najeď myší nebo ťukni a uvidíš čísla pro ten den
+- Kalkulačka prodeje: zadáš množství, den a cenu a uvidíš, jestli to bude bez daně, a kolik nejvýš můžeš prodat bez daně
+- Průvodce příchozími bez dokladu (záložka Pohyby): drobné potvrdíš naráz, u větších řekneš, jestli jsi je koupil nebo dostal. Po každé změně appka napíše, co to udělalo s daněmi, a jde to vzít zpět
+
 ## 0.6.15 (26. 12. 2026)
 - Daně: osvobození (100 000 Kč ročně a 3 roky) platí až pro prodeje od 15. 2. 2025. Prodeje z ledna a začátku února 2025 se teď počítají podle starých pravidel
 - ADA: nový Hlídač stakingu ukáže, jestli jdou vybrat odměny, jestli máš platného zástupce pro hlasování (DRep) a jak je na tom pool

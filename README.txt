@@ -1,4 +1,4 @@
-Krypto sprava 0.6.15 - prehled ADA, BTC, ETH, SOL a dalsich, staking a dane (CZ)
+Krypto sprava 0.6.16 - prehled ADA, BTC, ETH, SOL a dalsich, staking a dane (CZ)
 =============================================================================
 
 Windows
@@ -34,7 +34,7 @@ PDF zprava: Export -> PDF otevre zpravu v prohlizeci -> "Ulozit jako PDF" (vsech
 
 Android
 -------
-BUILD-APK.bat -> files\KryptoSprava-0.6.15-debug.apk (Gradle wrapper se zkopiruje ze slozky
+BUILD-APK.bat -> files\KryptoSprava-0.6.16-debug.apk (Gradle wrapper se zkopiruje ze slozky
 v promenne GRADLE_WRAPPER_FROM, SDK z %LOCALAPPDATA%\Android\Sdk, platforma 35). Jednodussi: GitHub Actions.
 Exporty CSV z telefonu jdou do Stazene soubory/Krypto-sprava.
 Data PC a telefonu jsou oddelena - prenos: Synchronizace (nize) nebo Nastaveni -> Zaloha (JSON) -> Obnovit.
@@ -61,6 +61,8 @@ Kazda mince ma vlastni data, evidenci a opravy - nic se nemicha. Stablecoiny se 
 - Ostatni jen z exportu burz. Po aktualizaci na 0.2.0 nahraj exporty znovu
   (stare importy maji ulozene jen ADA).
 - Vsechny mince: soucet portfolia a SPOLECNY limit 100 000 Kc za vsechny mince.
+- Graf vyvoje hodnoty od prvniho nakupu, kalkulacka prodeje (kolik je bez dane).
+- Prichozi bez dokladu: pruvodce nahore v zalozce Pohyby.
 
 Export (0.3.0)
 --------------

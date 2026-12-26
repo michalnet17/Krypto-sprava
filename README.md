@@ -7,7 +7,8 @@ Přehled kryptoměn, stakingu a **českých daní** na jednom místě – offlin
 - **ADA, BTC, ETH, SOL** přímo z blockchainu podle tvých adres (BTC i přes xpub z Ledgeru), **XRP, BNB, DOGE, TRX, LINK, XLM, LTC** z exportů burz (Binance, Coinbase, Coinmate, Anycoin, CoinBank, WhaleBooks)
 - **Staking** – každá odměna s datem a cenou v USD / Kč (ADA, SOL)
 - **České daně** – časový test 3 roky (FIFO), roční limit **100 000 Kč** od 2025 (společný pro všechna krypta), kolik ještě můžeš prodat bez daně
-- **Portfolio s grafy**, tokeny na Cardanu, přepínání Kč / USD
+- **Graf vývoje hodnoty** od prvního nákupu a čistého vkladu, **kalkulačka prodeje** (kolik je bez daně)
+- **Portfolio s grafy**, tokeny na Cardanu, přepínání Kč / USD / EUR
 - **Export** do CSV a přehledné **PDF zprávy** (celé období / rok / vybrané roky, volitelné části, adresy celé / zkrácené / skryté)
 - Windows, Linux, macOS a Android
 - **tokeny na sítích** v přehledu: ADA tokeny (vč. časového testu), ETH (ERC-20) a SOL (SPL) se zůstatkem a cenou, filtr podvodných airdropů

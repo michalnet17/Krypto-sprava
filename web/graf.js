@@ -34,9 +34,9 @@
     return out.filter(t => P.x(t[0]) <= P.W - 14);
   }
 
-  /** čára: při víc dnech než bodech na šířku se z každého kousku nechá nejnižší a nejvyšší den (špičky nezmizí) */
+  /** čára: při víc dnech, než se na šířku vejde, se z každého kousku nechá nejnižší a nejvyšší den (špičky nezmizí) */
   function line(P, a) {
-    const pts = [], st = Math.max(1, Math.ceil((P.n - P.from) / Math.max(1, P.pw)));
+    const pts = [], st = Math.max(1, Math.ceil((P.n - P.from) / Math.max(1, P.pw / 2)));
     for (let i = P.from; i < P.n; i += st) {
       if (st === 1) { pts.push(i); continue; }
       let lo = i, hi = i; for (let k = i; k < Math.min(P.n, i + st); k++) { if (a[k] < a[lo]) lo = k; if (a[k] > a[hi]) hi = k; }
