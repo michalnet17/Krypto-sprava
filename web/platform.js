@@ -63,6 +63,10 @@ const Platform = (() => {
   function updateApk(url, sha256) {
     return new Promise(res => { const id = String(++seq); cbs[id] = r => { let j = {}; try { j = JSON.parse(r.body || '{}'); } catch (e) { /* prázdné */ } res({ ok: r.ok, step: j.step || 'error', msg: j.msg || '' }); }; window.AndroidBridge.updateApk(id, url, sha256 || ''); });
   }
+  /** automatické zálohy na PC (složka data/zalohy); v mobilu nejsou */
+  async function backups() { if (isAndroid) return null; try { const r = await fetch('/api/backups'); return r.ok ? await r.json() : null; } catch (e) { return null; } }
+  async function backupGet(name) { const r = await fetch('/api/backups/' + encodeURIComponent(name)); if (!r.ok) throw new Error('zálohu nejde načíst'); return r.json(); }
+  async function backupNow() { const r = await fetch('/api/backups/now', { method: 'POST' }); if (!r.ok || !(await r.json()).ok) throw new Error('nepodařilo se uložit současný stav'); }
   async function updatePc() { const r = await fetch('/api/update', { method: 'POST' }); return r.json(); }
-  return { isAndroid, name: isAndroid ? 'Android' : 'PC', http, loadState, saveState, saveFile, ping, printHtml, canSelfUpdate, updateApk, updatePc };
+  return { isAndroid, name: isAndroid ? 'Android' : 'PC', http, loadState, saveState, saveFile, ping, printHtml, canSelfUpdate, updateApk, updatePc, backups, backupGet, backupNow };
 })();

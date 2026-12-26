@@ -228,3 +228,5 @@ img.ic.cimg { padding:0; background:none; border-radius:50%; box-shadow:0 0 0 1p
 @media (max-width:600px) { .small, .kpi .s, .btn.small { font-size:13px; } nav button { font-size:15px; } .status { font-size:15px; font-weight:500; line-height:1.4; } .status .btn { margin-top:6px; } }
 /* mobil: oko (skrýt částky) na řádku s názvem */
 @media (max-width:600px) { header { position:relative; } .brand { line-height:34px; } .actions #btnEye { position:absolute; top:8px; right:8px; height:34px; width:44px; padding:0; display:flex; align-items:center; justify-content:center; } }
+/* hlídač stakingu */
+.stk { padding:8px 0; border-top:1px solid var(--line); } h3 + .stk { border-top:0; padding-top:2px; } .stk .small { line-height:1.6; } .stk .mc-r { margin-top:0; }

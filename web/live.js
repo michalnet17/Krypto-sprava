@@ -1,5 +1,6 @@
 /* Živé ceny: Binance (jeden dotaz pro všechny mince, 10 s) a CoinGecko (mince a tokeny mimo Binance, 2 min).
    Ceny před 1 h / 24 h / 7 dny: Binance ticker?windowSize=… (1× za minutu), CoinGecko spolu s cenou.
+   Když Binance dvakrát po sobě neodpoví, jdou i hlavní mince dočasně z CoinGecko (po 2 min).
    Ceny jsou jen v paměti – do stavu se neukládají, takže nemění historii, daně ani synchronizaci PC ↔ mobil. */
 (function (root) {
   'use strict';
@@ -12,21 +13,25 @@
   /** o: { http, coins(): [{sym, cg, src}], tokens(): [{key, id}], cgKey(), paused(), onUpdate(), now() } */
   function create(o) {
     const now = o.now || (() => Date.now());
-    const L = { px: {}, tok: {}, refs: { px: {}, tok: {} }, okAt: 0, failed: false };
+    const L = { px: {}, tok: {}, refs: { px: {}, tok: {} }, okAt: 0, failed: false, backup: false };   // backup = ceny teď jdou ze zálohy (CoinGecko)
     const bad = {};                       // symboly, které Binance nezná -> kdy zjištěno
-    let binNext = 0, cgNext = 0, refNext = 0, binWait = BIN_MS, cgWait = CG_MS, refWait = REF_MS, running = false, timer = null;
+    let binNext = 0, cgNext = 0, refNext = 0, binWait = BIN_MS, cgWait = CG_MS, refWait = REF_MS, binFail = 0, running = false, timer = null;
 
     const isBad = s => bad[s] && now() - bad[s] < BAD_MS;
+    const down = () => binFail >= 2;   // Binance dvakrát po sobě neodpověděla
     function plan() {
       const bin = {}, cg = {};
       const add = (m, k, t) => (m[k] = m[k] || []).push(t);
       for (const c of o.coins()) {
-        if (c.src !== 'coingecko' && !isBad(c.sym)) add(bin, c.sym, ['px', c.sym]);
-        else if (c.cg) add(cg, c.cg, ['px', c.sym]);
+        const b = c.src !== 'coingecko' && !isBad(c.sym);
+        if (b) add(bin, c.sym, ['px', c.sym]);
+        if (c.cg && (!b || down())) add(cg, c.cg, ['px', c.sym]);   // záloha: když Binance neodpovídá, i hlavní mince z CoinGecko
       }
       for (const t of o.tokens()) {
         const b = BIN_TOKENS[t.key];
-        if (b && !isBad(b)) add(bin, b, ['tok', t.key]); else if (t.id) add(cg, t.id, ['tok', t.key]);
+        const viaBin = b && !isBad(b);
+        if (viaBin) add(bin, b, ['tok', t.key]);
+        if (t.id && (!viaBin || down())) add(cg, t.id, ['tok', t.key]);
       }
       return { bin, cg };
     }
@@ -97,7 +102,7 @@
         const t = now(); let any = false, tried = false, main = null;   // main = zdroj, podle kterého se ukazuje „živě“ (Binance; bez něj CoinGecko)
         if (force || t >= binNext) {
           const r = await safe(fetchBin(plan().bin));
-          if (r !== null) { tried = true; main = r; any = any || r; binWait = r ? BIN_MS : Math.min(MAX_WAIT, binWait * 2); }
+          if (r !== null) { tried = true; main = r; any = any || r; binWait = r ? BIN_MS : Math.min(MAX_WAIT, binWait * 2); if (r) { binFail = 0; L.backup = false; } else if (++binFail === 2) cgNext = 0; }
           binNext = t + binWait - 1000;   // od začátku dotazu, aby pomalá odpověď nepřeskočila další kolo
           if (r) { L.okAt = now(); L.failed = false; o.onUpdate(true); any = false; }   // cenu ukázat hned, nečekat na starší ceny a CoinGecko
         }
@@ -107,11 +112,12 @@
           refNext = t + refWait - 1000;
         }
         if (t >= cgNext || cgNext === 0) {
-          const r = await safe(fetchCg(plan().cg));
-          if (r !== null) { tried = true; if (!Object.keys(plan().bin).length) main = r; any = any || r; cgWait = r ? CG_MS : Math.min(MAX_WAIT, cgWait * 2); }
+          const P = plan(), r = await safe(fetchCg(P.cg));
+          if (r !== null) { tried = true; if (!Object.keys(P.bin).length) main = r; else if (r && down()) { main = true; L.backup = true; } any = any || r; cgWait = r ? CG_MS : Math.min(MAX_WAIT, cgWait * 2); }
           cgNext = t + cgWait - 1000;
         }
         L.tried = true;
+        if (main === false && L.backup && now() - L.okAt < 3 * CG_MS) main = null;   // Binance pořád nejde, ale záložní ceny jsou čerstvé
         if (main) { L.okAt = now(); L.failed = false; } else if (main === false) L.failed = true;
         if (tried) o.onUpdate(any);
       } finally { running = false; }

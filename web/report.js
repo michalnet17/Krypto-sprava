@@ -147,8 +147,7 @@ const Report = (() => {
     const allYears = {};
     for (const sym of ALL.syms) for (const y of Object.values(ALL.R[sym].years)) {
       const o2 = allYears[y.year] = allYears[y.year] || { year: y.year, by: {}, limitBase: 0, taxable: 0, rewardsCzk: 0, buysCzk: 0, income: 0, exempt: 0, gain: 0 };
-      const base = ctx.state.settings.includeExemptInLimit ? y.income : y.incomeNon;
-      o2.limitBase += base || 0;
+      o2.limitBase += y.limitIncome || 0; o2.old = (o2.old || 0) + (y.incomeOld || 0);
       if (!coins.includes(sym)) continue;
       o2.by[sym] = { income: y.income, exempt: y.incomeExempt, non: y.incomeNon, costNon: y.costNon, taxable: y.taxableSales, rewardsQty: y.rewardsAda, rewardsCzk: y.rewardsCzk, buysQty: y.buysAda, buysCzk: y.buysCzk, salesQty: y.salesAda, gain: (y.income || 0) - (y.costAll || 0) };
       o2.taxable += y.taxableSales || 0; o2.rewardsCzk += y.rewardsCzk || 0; o2.buysCzk += y.buysCzk || 0; o2.income += y.income || 0; o2.exempt += y.incomeExempt || 0; o2.gain += (y.income || 0) - (y.costAll || 0);
@@ -253,8 +252,8 @@ const Report = (() => {
       D.locations.map(l => `<tr><td>${esc(l.sym)}</td><td>${esc(l.kind === 'exchange' ? 'Burza ' + l.label : l.label)}</td><td class="mono">${l.addr ? m(l.addr) : ''}</td><td class="n">${Q(l.qty, l.dp)}</td><td class="n">${K(l.valueCzk)}</td></tr>`)));
     h += sec('taxes', 'Daně po rocích a limit 100 000 Kč', tbl(['Rok', 'Mince', H('Příjem z prodejů'), H('Osvobozeno (3 roky)'), H('Zdanitelný zisk'), H('Staking (Kč)'), H('Nakoupeno (Kč)')],
       D.yearRows.flatMap(y => { const e = Object.entries(y.by).filter(([, b]) => b.income || b.rewardsCzk || b.buysCzk || b.taxable); if (!e.length) return []; return e.map(([sym, b], i) => `<tr${i === 0 ? ' class="ytop"' : ''}><td>${i === 0 ? `<b>${y.year}</b>` : ''}</td><td>${esc(sym)}</td><td class="n">${b.income ? K(b.income) : ''}</td><td class="n">${b.exempt ? K(b.exempt) : ''}</td><td class="n">${b.taxable ? K(b.taxable) : ''}</td><td class="n">${b.rewardsCzk ? K(b.rewardsCzk) : ''}</td><td class="n">${b.buysCzk ? K(b.buysCzk) : ''}</td></tr>`)
-        .concat([`<tr class="ysum"><td></td><td>${y.oldRegime ? '<span class="tag">před 2025 – bez limitu 100 tis.</span>' : `limit: <b>${K(y.limitTotal)}</b> z ${K(D.limit)} ${y.limitTotal <= D.limit ? '<span class="tag ok">v limitu</span>' : '<span class="tag bad">nad limit</span>'}`}${y.manual ? ` <span class="mut">(vč. ${K(y.manual)} mimo appku)</span>` : ''}</td><td class="n"><b>${K(y.income)}</b></td><td class="n">${K(y.exempt)}</td><td class="n"><b>${K(y.taxable)}</b></td><td class="n">${K(y.rewardsCzk)}</td><td class="n">${K(y.buysCzk)}</td></tr>`]); }))
-      + `<p class="note">Limit 100 000 Kč za rok (od 2025) je společný pro všechny kryptoaktiva – počítá se ze všech mincí v appce, i když v exportu nejsou vybrané.</p>`);
+        .concat([`<tr class="ysum"><td></td><td>${y.oldRegime ? '<span class="tag">před 2025 – bez limitu 100 tis.</span>' : `limit: <b>${K(y.limitTotal)}</b> z ${K(D.limit)} ${y.limitTotal <= D.limit ? '<span class="tag ok">v limitu</span>' : '<span class="tag bad">nad limit</span>'}${y.old > 0.5 ? ` <span class="mut">(${K(y.old)} z prodejů do 14. 2. 2025 se do limitu nepočítá – starý režim)</span>` : ''}`}${y.manual ? ` <span class="mut">(vč. ${K(y.manual)} mimo appku)</span>` : ''}</td><td class="n"><b>${K(y.income)}</b></td><td class="n">${K(y.exempt)}</td><td class="n"><b>${K(y.taxable)}</b></td><td class="n">${K(y.rewardsCzk)}</td><td class="n">${K(y.buysCzk)}</td></tr>`]); }))
+      + `<p class="note">Limit 100 000 Kč za rok (pro prodeje od 15. 2. 2025) je společný pro všechny kryptoaktiva – počítá se ze všech mincí v appce, i když v exportu nejsou vybrané.</p>`);
     h += sec('sales', 'Prodeje a směny', tbl(['Datum', 'Mince', 'Burza', 'Typ', H('Množství'), H('Osvobozeno'), H('Příjem'), H('Náklad'), H('Zisk')],
       D.sales.map(s => `<tr><td>${DK(s.day)}</td><td>${esc(s.sym)}</td><td>${esc(s.source)}</td><td>${esc(s.swap)}</td><td class="n">${Q(s.qty, s.dp)}</td><td class="n">${s.exemptQty ? Q(s.exemptQty, s.dp) : ''}</td><td class="n">${K(s.income)}</td><td class="n">${K(s.cost)}</td><td class="n">${sgn(s.gain)}</td></tr>`),
       D.sales.length ? `<tr><td colspan="6"><b>Celkem</b></td><td class="n"><b>${K(D.sales.reduce((a, s) => a + s.income, 0))}</b></td><td class="n">${K(D.sales.reduce((a, s) => a + s.cost, 0))}</td><td class="n">${sgn(D.sales.reduce((a, s) => a + s.gain, 0))}</td></tr>` : ''));
@@ -276,8 +275,8 @@ const Report = (() => {
       D.tokens.map(t => `<tr><td><b>${esc(t.name)}</b> <span class="mut">${esc(t.full && t.full !== t.name ? t.full : '')}</span></td><td class="n">${esc(t.amountTxt)}</td><td class="n">${t.usd != null ? fmtN(t.usd, t.usd >= 1 ? 2 : 6) : '–'}</td><td class="n">${K(t.valueCzk)}</td></tr>`)) + (D.nftCount ? `<p class="note">+ ${D.nftCount} NFT (bez ocenění).</p>` : ''));
     h += sec('method', 'Metodika a poznámky', `<ul class="note">
       <li>Nabytí a prodeje párovány metodou FIFO; každá mince zvlášť.</li>
-      <li>Časový test: příjem z prodeje mincí držených déle než 3 roky je osvobozen (§ 4 odst. 1 písm. w ZDP), počítá se den nabytí + 3 roky.</li>
-      <li>Od roku 2025 jsou osvobozeny příjmy z prodeje krypta do 100 000 Kč ročně (společně za všechna kryptoaktiva).</li>
+      <li>Osvobození platí pro prodeje a směny od 15. 2. 2025 (zákon č. 32/2025 Sb.). Časový test: příjem z prodeje mincí držených déle než 3 roky (§ 4 odst. 1 písm. zk ZDP), počítá se den nabytí + 3 roky i s dobou před 15. 2. 2025. Hodnotový test: příjmy do 100 000 Kč ročně společně za všechna kryptoaktiva (písm. zj).</li>
+      <li>Prodeje do 14. 2. 2025 se posuzují podle starých pravidel: daní se zisk (příjem − pořizovací cena) bez ohledu na limit a dobu držení.</li>
       <li>Ceny: Binance (USD), přepočet na Kč kurzem ČNB daného dne. Tokeny: CoinGecko.</li>
       <li>Směna kryptoměny za jinou kryptoměnu je úplatný převod (počítá se jako prodej).</li>
       <li>Odchody na cizí adresy bez označení jsou odepsány bez příjmu. Pokud šlo o prodej, je třeba je označit v appce.</li>

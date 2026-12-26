@@ -4,14 +4,14 @@
   const $ = s => document.querySelector(s);
   /* mince: ADA má plnou podporu (Koios), BTC/ETH/SOL blockchain podle adres, ostatní jen z exportů burz */
   const COINS = {
-    ADA: { name: 'Cardano', sy: '₳', dp: 2, minAmt: 1, gapTol: 1, chain: 'ada', ex: { tx: 'https://cardanoscan.io/transaction/', addr: 'https://cardanoscan.io/address/' } },
-    BTC: { name: 'Bitcoin', sy: 'BTC', dp: 8, minAmt: 0.00001, gapTol: 0.00002, chain: 'btc', ex: { tx: 'https://mempool.space/tx/', addr: 'https://mempool.space/address/' } },
-    ETH: { name: 'Ethereum', sy: 'ETH', dp: 6, minAmt: 0.0001, gapTol: 0.0005, chain: 'eth', ex: { tx: 'https://etherscan.io/tx/', addr: 'https://etherscan.io/address/' } },
-    SOL: { name: 'Solana', sy: 'SOL', dp: 4, minAmt: 0.001, gapTol: 0.005, chain: 'sol', ex: { tx: 'https://solscan.io/tx/', addr: 'https://solscan.io/account/' } },
-    XRP: { name: 'XRP', sy: 'XRP', dp: 2, minAmt: 0.1, gapTol: 0.5 }, BNB: { name: 'BNB', sy: 'BNB', dp: 4, minAmt: 0.001, gapTol: 0.005 },
-    DOGE: { name: 'Dogecoin', sy: 'DOGE', dp: 2, minAmt: 1, gapTol: 2 }, TRX: { name: 'TRON', sy: 'TRX', dp: 2, minAmt: 1, gapTol: 2 },
-    LINK: { name: 'Chainlink', sy: 'LINK', dp: 4, minAmt: 0.01, gapTol: 0.05 }, XLM: { name: 'Stellar', sy: 'XLM', dp: 2, minAmt: 1, gapTol: 2 },
-    LTC: { name: 'Litecoin', sy: 'LTC', dp: 4, minAmt: 0.001, gapTol: 0.005 }
+    ADA: { cg: 'cardano', name: 'Cardano', sy: '₳', dp: 2, minAmt: 1, gapTol: 1, chain: 'ada', ex: { tx: 'https://cardanoscan.io/transaction/', addr: 'https://cardanoscan.io/address/' } },
+    BTC: { cg: 'bitcoin', name: 'Bitcoin', sy: 'BTC', dp: 8, minAmt: 0.00001, gapTol: 0.00002, chain: 'btc', ex: { tx: 'https://mempool.space/tx/', addr: 'https://mempool.space/address/' } },
+    ETH: { cg: 'ethereum', name: 'Ethereum', sy: 'ETH', dp: 6, minAmt: 0.0001, gapTol: 0.0005, chain: 'eth', ex: { tx: 'https://etherscan.io/tx/', addr: 'https://etherscan.io/address/' } },
+    SOL: { cg: 'solana', name: 'Solana', sy: 'SOL', dp: 4, minAmt: 0.001, gapTol: 0.005, chain: 'sol', ex: { tx: 'https://solscan.io/tx/', addr: 'https://solscan.io/account/' } },
+    XRP: { cg: 'ripple', name: 'XRP', sy: 'XRP', dp: 2, minAmt: 0.1, gapTol: 0.5 }, BNB: { cg: 'binancecoin', name: 'BNB', sy: 'BNB', dp: 4, minAmt: 0.001, gapTol: 0.005 },
+    DOGE: { cg: 'dogecoin', name: 'Dogecoin', sy: 'DOGE', dp: 2, minAmt: 1, gapTol: 2 }, TRX: { cg: 'tron', name: 'TRON', sy: 'TRX', dp: 2, minAmt: 1, gapTol: 2 },
+    LINK: { cg: 'chainlink', name: 'Chainlink', sy: 'LINK', dp: 4, minAmt: 0.01, gapTol: 0.05 }, XLM: { cg: 'stellar', name: 'Stellar', sy: 'XLM', dp: 2, minAmt: 1, gapTol: 2 },
+    LTC: { cg: 'litecoin', name: 'Litecoin', sy: 'LTC', dp: 4, minAmt: 0.001, gapTol: 0.005 }
   };
   const BUILTIN = new Set(Object.keys(COINS));
   /** vlastní mince z Nastavení (state.settings.customCoins) -> COINS */
@@ -309,9 +309,9 @@
   }
   function renderLiveBadge() {
     const el = $('#livePx'); if (!el) return;
-    const on = !!(LV && LV.okAt && !LV.failed && Date.now() - LV.okAt < 45000);
+    const on = !!(LV && LV.okAt && !LV.failed && !LV.backup && Date.now() - LV.okAt < 45000);
     el.classList.toggle('hidden', !(LV && LV.okAt)); el.classList.toggle('on', on);
-    if (LV && LV.okAt) { el.textContent = (on ? 'živě ' : 'cena z ') + new Date(LV.okAt).toLocaleTimeString('cs-CZ'); el.title = on ? 'Ceny mincí se obnovují samy každých 10 s (kurz Kč podle ČNB je denní)' : 'Živé ceny se teď nedaří načíst – platí poslední známá cena'; }
+    if (LV && LV.okAt) { el.textContent = (on ? 'živě ' : 'cena z ') + new Date(LV.okAt).toLocaleTimeString('cs-CZ'); el.title = on ? 'Ceny mincí se obnovují samy každých 10 s (kurz Kč podle ČNB je denní)' : LV.backup ? 'Binance teď neodpovídá – ceny jsou z CoinGecko a obnovují se po 2 minutách' : 'Živé ceny se teď nedaří načíst – platí poslední známá cena'; }
   }
   /** překreslí čísla na místě (i během aktualizace dat); ne při psaní do políčka nebo označeném textu */
   function liveRender(changed) {
@@ -368,7 +368,7 @@
     const manual = state.settings.otherCryptoIncome || {};
     const withOthers = sym => {
       const o = Object.assign({}, manual);
-      for (const x of syms) if (x !== sym) for (const y of Object.values(own[x].years)) { const base = state.settings.includeExemptInLimit ? y.income : y.incomeNon; if (base) o[y.year] = (+(o[y.year] || 0)) + base; }
+      for (const x of syms) if (x !== sym) for (const y of Object.values(own[x].years)) { const base = y.limitIncome; if (base) o[y.year] = (+(o[y.year] || 0)) + base; }
       return o;
     };
     ALL = { syms, R: {} };
@@ -399,6 +399,39 @@
       <details class="small"><summary>Co se kontroluje</summary><p>Studie z prosince 2026 našla asi 410 000 privátních klíčů (hlavně Cardano a Solana, u Bitcoinu Taproot), které prozradily vadné podpisy: stejné nebo předvídatelné jednorázové číslo (nonce) při podepisování. Chyba je v softwaru peněženek, ne v blockchainu.</p>
       <p>Appka stáhne podpisy tvých odchozích transakcí a hlídá, jestli tvůj klíč nepoužil stejné nonce dvakrát – přesně tím způsobem se klíče získávaly. Peněženky podle standardu Ed25519 (RFC 8032) počítají nonce z klíče a zprávy, takže se opakovat nemá. Riziko je hlavně u vlastních skriptů a botů.</p>
       <p class="mut">Předvídatelné nonce u adresy s jediným podpisem zvenku poznat nejde. Není to finanční rada.</p></details></div>`;
+  }
+
+  /* ---------- Hlídač stakingu: pool a hlasovací zástupce (DRep) ---------- */
+  /** nálezy k jedné stake adrese: [úroveň bad|warn|info, text] */
+  function stakeFinds(b, w) {
+    const f = [], p = b.pool ? w.pools[b.pool] : null, d = b.drep && w.dreps[b.drep], none = b.drep === '', gone = d && d.status && d.status !== 'registered';
+    if (none || gone) f.push([b.rewards > 0 ? 'bad' : 'warn', `${gone ? `Zástupce ${d.name ? '„' + d.name + '“ ' : ''}se odhlásil` : 'Peněženka nemá platného zástupce'} – odměny teď nejdou vybrat.`]);
+    else if (d && !d.active) f.push(['info', 'Zástupce už dlouho nehlasoval, takže se tvůj hlas nepočítá. Odměny vybrat jdou.']);
+    if (!b.pool) f.push(['warn', 'Není delegováno na žádný pool (nebo tvůj pool skončil) – nové odměny nechodí.']);
+    else if (p) {
+      if (p.status === 'retired' || p.status === 'unregistered') f.push(['bad', 'Pool skončil – nové odměny nechodí, vyber si jiný.']);
+      else if (p.status === 'retiring' && p.retiring != null) f.push(['warn', `Pool končí v epoše ${p.retiring} (${D(C.epochStart(p.retiring))}) – do té doby si vyber jiný.`]);
+      if (p.pledge > 0 && p.livePledge != null && p.livePledge < p.pledge) f.push(['bad', 'Provozovatel poolu nemá slíbený vklad (pledge) – v takové epoše pool nevyplácí odměny.']);
+      if (p.sat > 100) f.push(['warn', `Pool je přeplněný (${C.fmtN(p.sat, 0)} %) – odměny jsou nižší.`]);
+    }
+    return f;
+  }
+  function stakeCard(compact) {
+    const ch = state.chain || {}, per = (ch.info && ch.info.perStake) || {}, w = ch.watch, L = (state.settings.stakeAddresses || []).filter(s => per[s]);
+    if (!L.length) return '';
+    if (!w) return compact ? '' : '<div class="card"><h3>Hlídač stakingu <span class="pill warn">čeká</span></h3><div class="small">Pool a zástupce se zkontrolují při příštím Aktualizovat.</div></div>';
+    const rows = L.map(s => ({ s, b: per[s], f: stakeFinds(per[s], w) })), all = [].concat(...rows.map(r => r.f)), lv = all.some(x => x[0] === 'bad') ? 'bad' : all.some(x => x[0] === 'warn') ? 'warn' : 'ok';
+    const noRep = all.some(x => /zástupce/i.test(x[1]) && x[0] !== 'info');
+    if (compact) return lv === 'bad' ? `<div class="warnbox" style="border-left-color:var(--bad)"><b>Staking ADA:</b> ⚠ ${esc(all.find(x => x[0] === 'bad')[1])} Podrobnosti a postup: mince <b>ADA</b> → Přehled.</div>` : '';
+    const poolTxt = b => { const p = w.pools[b.pool]; if (!b.pool) return '<span class="mut">žádný</span>'; if (!p) return esc(b.pool.slice(0, 14)) + '…'; return `<b>${esc(p.ticker || p.name || b.pool.slice(0, 14) + '…')}</b>${p.ticker && p.name ? ` <span class="mut">${esc(p.name)}</span>` : ''}${p.sat != null ? ` · naplněný z ${C.fmtN(p.sat, 0)} %` : ''}`; };
+    const repTxt = b => { if (b.drep == null) return '<span class="mut">nezjištěno</span>'; if (b.drep === '') return '<span class="mut">žádný</span>'; if (/^drep_always_abstain/.test(b.drep)) return '<b>Vždy se zdržet</b>'; if (/^drep_always/.test(b.drep)) return '<b>Vždy nedůvěra</b>'; const d = w.dreps[b.drep]; return `<b>${esc((d && d.name) || b.drep.slice(0, 14) + '…')}</b>`; };
+    const cl = { bad: 'bad', warn: 'warn', info: 'mut' };
+    return `<div class="card"><h3>Hlídač stakingu <span class="pill ${lv}">${{ bad: 'vyřeš', warn: 'pozor', ok: 'v pořádku' }[lv]}</span></h3>
+      ${rows.map(({ s, b, f }) => `<div class="stk"><div class="mc-r small"><span class="mono">${esc(s.slice(0, 12))}…${esc(s.slice(-6))}</span><span>k výběru <b>${N(b.rewards)} ${SY}</b></span></div>
+        <div class="small">Pool: ${poolTxt(b)}</div><div class="small">Zástupce: ${repTxt(b)}</div>
+        ${f.map(x => `<div class="small ${cl[x[0]]}">${x[0] === 'info' ? 'ℹ' : '⚠'} ${esc(x[1])}</div>`).join('') || `<div class="small ok">✔ ${b.drep == null ? 'Pool je v pořádku.' : 'Pool i zástupce jsou v pořádku, odměny jdou vybrat.'}</div>`}</div>`).join('')}
+      ${noRep ? '<p class="small"><b>Co s tím:</b> v peněžence otevři <b>Governance</b> (hlasování) a zvol jiného zástupce. Když nechceš řešit hlasování, vyber <b>Always Abstain</b> (vždy se zdržet). Odměny nepropadnou, jen čekají. EMURGO a Yoroi se jako zástupci odhlásili 21. 12. 2026.</p>' : ''}
+      <details class="small"><summary>Co se hlídá</summary><p>Zástupce (DRep) hlasuje o Cardanu tvým jménem. Bez platného zástupce síť nedovolí vybrat odměny ze stakingu, samotný staking běží dál. U poolu se hlídá, jestli nekončí, není přeplněný a jestli má provozovatel slíbený vklad.</p><p class="mut">Stav k ${new Date(w.at).toLocaleString('cs-CZ')}, zdroj Koios.</p></details></div>`;
   }
 
   /* ---------- Kontrola chyby Ledger Taproot (bc1p) ---------- */
@@ -559,13 +592,13 @@
       ${rewTot.n ? '' : '<!--'}<div class="card kpi"><h3>Staking celkem</h3><div class="v">${N(rewTot.ada)} ${SY}</div><div class="s">${rewTot.n} odměn · ${CUR() === 'USD' ? U(rewTot.usd) : CUR() === 'EUR' ? E(rewTot.eur) : K(rewTot.czk)} (v den připsání)</div></div>${rewTot.n ? '' : '-->'}
     </div>`;
     // pořadí: nejdřív čísla a koláče, pak podrobnosti; bezpečnostní karta jde úplně nahoru jen při nálezu
-    const sec = SYM === 'BTC' ? taprootCard(false) : SYM === 'ADA' || SYM === 'SOL' ? sigCard(SYM, false) : '', alarm = /class="pill bad"/.test(sec);
-    h += (alarm ? sec : '') + kpis + changeCard(SYM) + chartsCard([SYM]);
+    const secs = SYM === 'BTC' ? [taprootCard(false)] : SYM === 'ADA' ? [stakeCard(false), sigCard(SYM, false)] : SYM === 'SOL' ? [sigCard(SYM, false)] : [], isBad = x => /class="pill bad"/.test(x);
+    h += secs.filter(isBad).join('') + kpis + changeCard(SYM) + chartsCard([SYM]);
     // informativní upozornění k pohybům patří do záložky Pohyby; na Přehledu jen když evidence nesedí
     h += R.warnings.filter(w => w.type !== 'wallet' && (!INFO_W.has(w.type) || !evOk())).map(w => `<div class="warnbox">⚠ ${esc(w.text)}</div>`).join('');
     // nalezené peněženky: na Přehledu jen když evidence nesedí (jinak jen v Pohybech)
     if (!evOk() && discList().length) h += `<div class="warnbox">⚠ Nalezeno ${discList().length} dalších peněženek, kam šly výběry z burz – může to vysvětlovat rozdíl. Podrobnosti v záložce <b>Pohyby</b>.</div>`;
-    h += vPortfolio(s) + (alarm ? '' : sec);
+    h += vPortfolio(s) + secs.filter(x => !isBad(x)).join('');
     h += `<div class="card"><h3>Rok ${s.year}: kolik můžeš prodat bez daně</h3>
       <div class="row2">Příjmy z prodejů krypta letos (pro limit): <b>${K(s.usedLimit)}</b> z ${K(R.settings.limitCzk)}</div>
       <div class="bar"><div style="width:${usedPct}%;background:${usedPct >= 100 ? 'var(--bad)' : 'var(--acc)'}"></div></div>
@@ -979,17 +1012,17 @@
   function vDane() {
     const Y = Object.values(R.years).sort((a, b) => b.year - a.year);
     const S = R.settings;
-    let h = `<div class="card"><h3>Souhrn po letech</h3><div class="tw"><table><tr><th>Rok</th><th class="n">Prodáno ${SYM}</th><th class="n">Příjem z prodejů</th><th class="n">z toho > 3 roky</th><th class="n">Krypto mimo appku (Kč)</th><th class="n">Základ pro limit</th><th>Limit 100k</th><th class="n">Zdanitelný zisk</th><th class="n">Staking (Kč)</th></tr>
-    ${Y.map(y => `<tr><td><b>${y.year}</b></td><td class="n">${N(y.salesAda)}</td><td class="n">${K(y.income)}</td><td class="n">${K(y.incomeExempt)}</td>
+    let h = `<div class="card"><h3>Souhrn po letech</h3><div class="tw"><table><tr><th>Rok</th><th class="n">Prodáno ${SYM}</th><th class="n">Příjem z prodejů</th><th class="n">z toho osvobozeno (> 3 roky)</th><th class="n">Krypto mimo appku (Kč)</th><th class="n">Základ pro limit</th><th>Limit 100k</th><th class="n">Zdanitelný zisk</th><th class="n">Staking (Kč)</th></tr>
+    ${Y.map(y => `<tr><td><b>${y.year}</b></td><td class="n">${N(y.salesAda)}</td><td class="n">${K(y.income)}</td><td class="n">${y.oldRegime ? '–' : K(y.incomeExempt)}</td>
       <td class="n"><input type="number" style="width:100px" data-other="${y.year}" value="${(state.settings.otherCryptoIncome || {})[y.year] || ''}" placeholder="0">${(y.otherCrypto || 0) - (+((state.settings.otherCryptoIncome || {})[y.year] || 0)) > 0.5 ? `<div class="small mut">+ jiné mince v appce ${K((y.otherCrypto || 0) - (+((state.settings.otherCryptoIncome || {})[y.year] || 0)))}</div>` : ''}</td>
       <td class="n">${y.oldRegime ? '–' : K(y.limitBase)}</td><td>${y.oldRegime ? (y.salesAda > 0 ? '<span class="pill">před 2025</span>' : '') : (y.salesAda > 0 || y.otherCrypto ? (y.withinLimit ? '<span class="pill ok">v limitu</span>' : '<span class="pill bad">překročen</span>') : '')}</td>
-      <td class="n">${y.salesAda > 0 && (y.oldRegime || y.taxableSales) ? K(y.taxableSales) + (y.oldRegime ? '<div class="small mut">zisk, starý režim</div>' : '') : '–'}</td><td class="n">${K(y.rewardsCzk)}${S.stakingTaxedOnReceipt ? '' : ' <span class="mut small">(jen evidence)</span>'}</td></tr>`).join('')}
+      <td class="n">${y.salesAda > 0 && (y.oldRegime || y.taxableSales) ? K(y.taxableSales) + (y.oldRegime ? '<div class="small mut">zisk, starý režim</div>' : y.incomeOld > 0 ? `<div class="small mut">${Math.abs(y.taxableSales - (y.incomeOld - y.costOld)) > 0.5 ? K(y.incomeOld - y.costOld) + ' ' : ''}za prodeje do 14. 2. 2025 (starý režim)</div>` : '') : '–'}</td><td class="n">${K(y.rewardsCzk)}${S.stakingTaxedOnReceipt ? '' : ' <span class="mut small">(jen evidence)</span>'}</td></tr>`).join('')}
     </table></div>
-    <p class="small mut">Časový test a limit 100 000 Kč platí pro krypto od roku 2025. U starších let je jen informativní zisk (příjem − pořizovací cena FIFO). Zdanitelný zisk od 2025 = příjem z ADA držených ≤ 3 roky − jejich pořizovací cena (FIFO), jen když roční příjmy překročí limit. Staking: ${S.stakingTaxedOnReceipt ? 'odměny se berou jako příjem v den připsání (§ 10) a jejich hodnota je zároveň pořizovací cenou.' : 'odměny se jen evidují, pořizovací cena = 0.'} Nejsem daňový poradce, výsledky si nech zkontrolovat.</p>
+    <p class="small mut">Časový test a limit 100 000 Kč platí pro prodeje krypta od <b>15. 2. 2025</b> (doba držení před tímto dnem se do 3 let počítá). Starší prodeje, tedy i ty z 1. 1. – 14. 2. 2025, se posuzují postaru: daní se zisk (příjem − pořizovací cena FIFO) bez ohledu na limit a stáří. Zdanitelný zisk od 15. 2. 2025 = příjem z ADA držených ≤ 3 roky − jejich pořizovací cena (FIFO), jen když roční příjmy překročí limit. Staking: ${S.stakingTaxedOnReceipt ? 'odměny se berou jako příjem v den připsání (§ 10) a jejich hodnota je zároveň pořizovací cenou.' : 'odměny se jen evidují, pořizovací cena = 0.'} Nejsem daňový poradce, výsledky si nech zkontrolovat.</p>
     <button class="btn sec small" data-exp="years">Export souhrnu</button> <button class="btn sec small" data-exp="sales">Export prodejů</button></div>`;
     const sales = R.sales.slice().sort((a, b) => b.day < a.day ? -1 : 1);
     h += `<div class="card"><h3>Prodeje (FIFO)</h3>${sales.length ? `<div class="tw"><table><tr><th>Datum</th><th>Burza</th><th class="n">${SYM}</th><th class="n">Příjem</th><th class="n">Osvobozeno ADA</th><th class="n">Mladší ADA</th><th class="n">Náklady mladších</th><th>Ocenění</th></tr>
-      ${sales.map(s => `<tr><td>${DK(s.day)}</td><td>${esc(s.source)}</td><td class="n">${N(s.ada)}</td><td class="n">${K(s.income)}</td><td class="n ok">${N(s.adaExempt)}</td><td class="n warn">${N(s.adaNon)}</td><td class="n">${K(s.costNon)}</td><td class="small mut">${esc(s.valueSrc)}${s.swap ? '<div class="ok">swap ADA → ' + esc(Object.entries(s.swap.tokens).map(([k, q]) => C.tokenLabel(k, q, s.swap.dec)).join(', ')) + '</div>' : ''}</td></tr>`).join('')}</table></div>` : '<span class="mut">Žádné prodeje.</span>'}</div>`;
+      ${sales.map(s => `<tr><td>${DK(s.day)}</td><td>${esc(s.source)}</td><td class="n">${N(s.ada)}</td><td class="n">${K(s.income)}</td>${s.old ? `<td class="n mut" colspan="2">starý režim</td><td class="n">${K(s.costAll)}</td>` : `<td class="n ok">${N(s.adaExempt)}</td><td class="n warn">${N(s.adaNon)}</td><td class="n">${K(s.costNon)}</td>`}<td class="small mut">${esc(s.valueSrc)}${s.swap ? '<div class="ok">swap ADA → ' + esc(Object.entries(s.swap.tokens).map(([k, q]) => C.tokenLabel(k, q, s.swap.dec)).join(', ')) + '</div>' : ''}</td></tr>`).join('')}</table></div>` : '<span class="mut">Žádné prodeje.</span>'}</div>`;
     return h;
   }
 
@@ -1107,7 +1140,7 @@
       const qty = holdings(sym, s);
       const val = s.priceUsd != null ? qty * s.priceUsd : null;
       const y = r.years[s.year] || {};
-      return { sym, c, r, s, qty, val, g: sinceStart(sym), ownIncome: state.settings.includeExemptInLimit ? (y.income || 0) : (y.incomeNon || 0) };
+      return { sym, c, r, s, qty, val, g: sinceStart(sym), ownIncome: y.limitIncome || 0 };
     }).filter(x => x.qty > 1e-9 || x.ownIncome > 0 || x.sym === 'ADA');
     const allToks = netTokens(), showAll = !!state.settings.showAllTokens;
     const toks = allToks.filter(t => showAll || !t.hidden), nHid = allToks.filter(t => t.hidden).length;
@@ -1130,7 +1163,7 @@
     const lim = state.settings.limitCzk, pct = Math.min(100, used / lim * 100);
     // roky
     const ys = {};
-    for (const x of rows) for (const y of Object.values(x.r.years)) { const o = ys[y.year] = ys[y.year] || { year: y.year, by: {}, tot: 0, rewards: 0 }; const inc = state.settings.includeExemptInLimit ? y.income : y.incomeNon; if (inc) { o.by[x.sym] = inc; o.tot += inc; } o.rewards += y.rewardsCzk || 0; }
+    for (const x of rows) for (const y of Object.values(x.r.years)) { const o = ys[y.year] = ys[y.year] || { year: y.year, by: {}, tot: 0, lim: 0, old: 0, rewards: 0 }; const inc = y.limitIncome + y.incomeOld; if (inc) { o.by[x.sym] = inc; o.tot += inc; o.lim += y.limitIncome; o.old += y.incomeOld; } o.rewards += y.rewardsCzk || 0; }
     const yl = Object.values(ys).filter(o => o.tot > 0 || o.rewards > 0).sort((a, b) => b.year - a.year);
     const gainLine = g => !g || g.gain == null ? '<span class="mut">od začátku –</span>'
       : `<span class="${CLS(g.gain)}">${g.pct != null ? `<b>${PCT(g.pct)}</b> · ` : ''}${SG(g.gain, MK)}</span>`;
@@ -1161,7 +1194,7 @@
     const lossTxt = rows.filter(x => x.g && x.g.gain < -0.5).map(x => `${esc(x.sym)} ${SG(x.g.gain, MK)}`).join(', ');
     const gainDonut = gainItems.length && window.Report ? Report.donut(gainItems, { title: 'Zisk podle mince', fmt: v => MK(v), center: tg.n ? SG(tg.gain, MK) : null }) + (lossTxt ? `<div class="small mut">Ve ztrátě (mimo koláč): ${lossTxt}</div>` : '') : '';
     const pcCharts = `<div class="pc-only pc-charts">${chartsCard(rows.map(x => x.sym), allToks.filter(t => !t.hidden), gainDonut)}</div>`;
-    return `${taprootCard(true)}${sigCard('ADA', true)}${sigCard('SOL', true)}${kpis}${mTotal}${changeCard(null)}${priceTiles()}${pcCharts}<div class="allgrid"><div class="card agport"><h3>Všechny mince – portfolio</h3>${mList}<div class="tw hide-m"><table><tr><th>Mince</th><th class="n">Množství</th><th class="n">Cena</th><th class="n">Hodnota</th><th class="n">Podíl</th><th class="n">1 h</th><th class="n">24 h</th><th class="n">7 dní</th><th class="n">Zisk od začátku</th><th class="n">Čistý vklad</th><th class="n" title="Příchozí bez doloženého nákupu – oceněné v den příchodu, do vkladu se nepočítají">Bez nákupu</th><th class="n">> 3 roky</th><th class="n">≤ 3 roky</th><th></th></tr>
+    return `${taprootCard(true)}${stakeCard(true)}${sigCard('ADA', true)}${sigCard('SOL', true)}${kpis}${mTotal}${changeCard(null)}${priceTiles()}${pcCharts}<div class="allgrid"><div class="card agport"><h3>Všechny mince – portfolio</h3>${mList}<div class="tw hide-m"><table><tr><th>Mince</th><th class="n">Množství</th><th class="n">Cena</th><th class="n">Hodnota</th><th class="n">Podíl</th><th class="n">1 h</th><th class="n">24 h</th><th class="n">7 dní</th><th class="n">Zisk od začátku</th><th class="n">Čistý vklad</th><th class="n" title="Příchozí bez doloženého nákupu – oceněné v den příchodu, do vkladu se nepočítají">Bez nákupu</th><th class="n">> 3 roky</th><th class="n">≤ 3 roky</th><th></th></tr>
       ${rows.map(x => `<tr><td><b>${esc(x.sym)}</b> <span class="small mut">${esc(x.c.name || '')}</span></td><td class="n">${C.fmtN(x.qty, x.c.dp || 4)}</td><td class="n">${PU(x.s.priceUsd)}</td><td class="n"><b>${MU(x.val)}</b></td><td class="n small">${share(x.val)}</td>${changeCells(x.sym)}<td class="n" title="${x.g ? esc(sinceTip(x.g)) : ''}">${x.g && x.g.gain != null ? `${x.g.pct != null ? `<b class="${CLS(x.g.gain)}">${PCT(x.g.pct)}</b><br>` : ''}<span class="small ${CLS(x.g.gain)}">${SG(x.g.gain, MK)}</span>` : '<span class="mut">–</span>'}</td>
         <td class="n">${x.g && Math.abs(x.g.net) > 0.5 ? (x.g.net > 0 ? MK(x.g.net) : `<span class="small">vybráno o ${MK(-x.g.net)} víc</span>`) : '<span class="mut">–</span>'}</td><td class="n mut">${x.g && x.g.invEst > 0.5 ? MK(x.g.invEst) : '–'}</td>
         <td class="n ok">${C.fmtN(x.s.oldAda, x.c.dp || 4)}</td><td class="n warn">${C.fmtN(x.s.youngAda, x.c.dp || 4)}</td><td><button class="btn sec small" data-coin="${esc(x.sym)}">otevřít</button></td></tr>`).join('')}
@@ -1178,7 +1211,7 @@
         <tr><td><b>Zbývá do limitu</b></td><td class="n"><b class="${used > lim ? 'bad' : 'ok'}">${K(Math.max(0, lim - used))}</b></td></tr></table>
         <p class="small mut">Limit je ze zákona společný pro všechny kryptoaktiva – appka ho u každé mince počítá včetně prodejů ostatních mincí. Prodeje krypta, které appka nevidí, zadej u ADA v záložce Daně (sloupec „Krypto mimo appku“).</p></div></div>
       <div class="card agyears"><h3>Příjmy z prodejů po letech (všechny mince)</h3><div class="tw"><table><tr><th>Rok</th>${rows.map(x => `<th class="n">${esc(x.sym)}</th>`).join('')}<th class="n">Celkem</th><th>Limit</th><th class="n">Staking (Kč)</th></tr>
-        ${yl.map(o => `<tr><td><b>${o.year}</b></td>${rows.map(x => `<td class="n">${o.by[x.sym] ? K(o.by[x.sym]) : ''}</td>`).join('')}<td class="n"><b>${K(o.tot)}</b></td><td>${o.year < 2025 ? (o.tot ? '<span class="pill">před 2025</span>' : '') : (o.tot ? (o.tot + (+((state.settings.otherCryptoIncome || {})[o.year] || 0)) <= lim ? '<span class="pill ok">v limitu</span>' : '<span class="pill bad">překročen</span>') : '')}</td><td class="n">${o.rewards ? K(o.rewards) : ''}</td></tr>`).join('')}</table></div></div></div>`;
+        ${yl.map(o => `<tr><td><b>${o.year}</b></td>${rows.map(x => `<td class="n">${o.by[x.sym] ? K(o.by[x.sym]) : ''}</td>`).join('')}<td class="n"><b>${K(o.tot)}</b></td><td>${o.year < 2025 ? (o.tot ? '<span class="pill">před 2025</span>' : '') : (o.tot ? (o.lim + (+((state.settings.otherCryptoIncome || {})[o.year] || 0)) <= lim ? '<span class="pill ok">v limitu</span>' : '<span class="pill bad">překročen</span>') : '')}${o.year >= 2025 && o.old > 0.5 ? `<div class="small mut">${K(o.old)} do 14. 2. 2025 se do limitu nepočítá</div>` : ''}</td><td class="n">${o.rewards ? K(o.rewards) : ''}</td></tr>`).join('')}</table></div></div></div>`;
   }
 
   function addCoinCard() {
@@ -1216,7 +1249,7 @@
       </table></div>
     ${pairCard()}
     <div class="card"><h3>Záloha</h3><button class="btn sec" id="backup">Uložit zálohu (JSON)</button> <label class="btn sec">Obnovit ze zálohy<input type="file" id="restore" accept=".json" class="hidden"></label>
-      <button class="btn bad" id="resetChain">Znovu stáhnout blockchain</button></div>
+      <button class="btn bad" id="resetChain">Znovu stáhnout blockchain</button>${Platform.isAndroid ? '' : '<div id="autoBak"></div>'}</div>
     <div class="card"><h3>O aplikaci</h3>
       <p>Krypto správa <b>${C.VERSION}</b>${REPO ? ` · <a href="https://github.com/${esc(REPO)}" target="_blank" rel="noopener">github.com/${esc(REPO)}</a>` : ''}</p>
       ${REPO ? `<label class="row"><input type="checkbox" id="updChk" ${state.settings.updateCheck !== false ? 'checked' : ''}> Upozornit na novou verzi (nejvýš 1× za hodinu se zeptá GitHubu na číslo poslední verze – nic se neodesílá)</label>
@@ -1243,7 +1276,7 @@
     if (kind === 'lots') rows = [['nabyto', 'typ', 'zdroj', 'zbyva_ada', 'puvodne_ada', 'drzeno_dni', 'osvobozeno_od', 'osvobozeno', 'porizovaci_cena_czk']].concat(R.lots.map(l => [l.day, KIND[l.kind] || l.kind, l.source, l.ada, l.ada0, l.heldDays, l.exemptFrom, l.exempt ? 'ano' : 'ne', l.ada * l.costPer]));
     if (kind === 'events') rows = [['datum', 'zdroj', 'typ', 'zarazeni', 'ada', 'hodnota_czk', 'ocenění', 'parovano', 'hash', 'poznamka']].concat(R.events.slice().reverse().map(e => [new Date(e.date).toISOString(), e.source, e.flow || e.kind, KIND[e.rk] || e.rk, e.ada, e.valueCzk, e.valueSrc, e.match ? 'ano' : '', e.hash || '', e.note || '']));
     if (kind === 'years') rows = [['rok', 'prodano_ada', 'prijem_czk', 'prijem_osvobozeny_3roky', 'prijem_mladsi', 'naklady_mladsi', 'ostatni_krypto', 'zaklad_limit', 'v_limitu', 'zdanitelny_zisk', 'staking_ada', 'staking_czk', 'staking_usd', 'nakoupeno_ada', 'nakoupeno_czk']].concat(Object.values(R.years).sort((a, b) => a.year - b.year).map(y => [y.year, y.salesAda, y.income, y.incomeExempt, y.incomeNon, y.costNon, y.otherCrypto, y.limitBase, y.withinLimit ? 'ano' : 'ne', y.taxableSales, y.rewardsAda, y.rewardsCzk, y.rewardsUsd, y.buysAda, y.buysCzk]));
-    if (kind === 'sales') { rows = [['datum_prodeje', 'burza', 'ada_dil', 'lot_nabyt', 'drzeno_dni', 'osvobozeno', 'prijem_czk', 'naklad_czk']]; R.sales.forEach(s => s.parts.forEach(p => rows.push([s.day, s.source, p.ada, p.lotDay || 'chybí', p.heldDays, p.exempt ? 'ano' : 'ne', p.income, p.cost]))); }
+    if (kind === 'sales') { rows = [['datum_prodeje', 'burza', 'ada_dil', 'lot_nabyt', 'drzeno_dni', 'osvobozeno', 'prijem_czk', 'naklad_czk', 'pravidla']]; R.sales.forEach(s => s.parts.forEach(p => rows.push([s.day, s.source, p.ada, p.lotDay || 'chybí', p.heldDays, p.exempt ? 'ano' : 'ne', p.income, p.cost, s.old ? 'stará (do 14. 2. 2025)' : 'od 15. 2. 2025']))); }
     const content = csv(rows);
     try { const p = await Platform.saveFile(name, 'text/csv', content); status('Uloženo: ' + (p || name)); }
     catch (e) { status('Export selhal: ' + e.message, true); }
@@ -1285,6 +1318,22 @@
       <p class="small mut">${p.lastAt ? 'Naposledy ' + new Date(p.lastAt).toLocaleString('cs-CZ') + ' · ' + ({ same: 'beze změn', pull: 'převzato z PC', push: 'odesláno do PC' }[p.lastAct] || '') : 'Zatím nesynchronizováno.'}</p>
       <div class="row2"><button class="btn" id="pairSync">Synchronizovat teď</button> <button class="btn bad small" id="pairUnpair">Zrušit spárování</button></div></div>`;
   }
+  /* ---------- automatické zálohy na PC ---------- */
+  async function fillBackups() {
+    if (!$('#autoBak')) return;
+    const r = await Platform.backups(), box = $('#autoBak'); if (!r || !box) return;
+    const mb = n => n >= 1e6 ? C.fmtN(n / 1e6, 1) + ' MB' : C.fmtN(n / 1e3, 0) + ' kB';
+    box.innerHTML = `<p class="small"><b>Automatické zálohy na tomhle PC</b> – každý den jedna, 14 dní zpět, a k tomu jedna za měsíc rok zpět. Nikam se neposílají.</p>
+      ${r.list.length ? `<div class="tw" style="max-height:260px"><table class="small"><tr><th>Stav ze dne</th><th class="n">Velikost</th><th></th></tr>${r.list.map(b => `<tr><td>${DK(b.day)}${b.time ? ` ${esc(b.time.slice(0, 2))}:${esc(b.time.slice(2, 4))} <span class="mut">(před obnovou)</span>` : ''}</td><td class="n">${mb(b.size)}</td><td><button class="btn sec small" data-bak="${esc(b.name)}">Obnovit</button></td></tr>`).join('')}</table></div>` : '<p class="small mut">Zatím žádná – první vznikne zítra při prvním uložení.</p>'}
+      <p class="small mut">Složka: ${esc(r.dir)}</p>`;
+  }
+  /** nahradí stav zálohou; spárování s mobilem zůstává */
+  async function applyBackup(s, done) {
+    if (!s || !s.settings) { status('Tohle není záloha Krypto správy.', true); return; }
+    const keep = state.pair; state = Object.assign(defState(), s); delete state.pair; if (keep) state.pair = keep;
+    await save(); render(); status(done);
+  }
+
   async function fillPair() {
     const p = state.pair, box = $('#pairQr'); if (!box || !p || p.role !== 'pc') return;
     const info = await PR.pcInfo();
@@ -1358,7 +1407,7 @@
     $('#btnTheme').title = state.settings.theme === 'light' ? 'Přepnout na tmavý režim' : 'Přepnout na světlý režim';
     const bt = allMode ? (PCW() ? { prehled: 'Celkový přehled', casovy: 'Časový test', nastaveni: 'Nastavení a párování' }[tab] || 'Krypto správa' : 'Krypto správa') : PCW() ? `${(COINS[SYM] || {}).name || SYM} (${SYM})` : `${ICON[SYM] || ''} ${SYM}`.trim();
     $('#brandTxt').textContent = bt; document.title = bt;
-    if (tab === 'nastaveni') fillPair();
+    if (tab === 'nastaveni') { fillPair(); fillBackups(); }
     renderSide();
     const eye = $('#btnEye'); if (eye) { eye.classList.toggle('on', hideAmt); eye.title = hideAmt ? 'Ukázat částky' : 'Skrýt částky'; eye.setAttribute('aria-pressed', hideAmt ? 'true' : 'false'); }
     if (hideAmt) { maskAmounts($('#view')); maskAmounts($('#side')); }
@@ -1597,13 +1646,20 @@
       status('Adresy uloženy, načítám…'); return doSync();
     }
     if (t.id === 'backup') { const p = await Platform.saveFile(`ada_dane_zaloha_${C.dayKey(Date.now())}.json`, 'application/json', JSON.stringify(Object.assign({}, state, { pair: undefined }))); status('Záloha: ' + p); return; }
+    if (t.dataset && t.dataset.bak) {
+      const n = t.dataset.bak, day = DK((/\d{4}-\d{2}-\d{2}/.exec(n) || [''])[0]);
+      if (busy) return status('Počkej, až doběhne aktualizace, pak zálohu obnov.', true);
+      if (!confirm(`Vrátit appku do stavu ze dne ${day}? Současný stav se předtím uloží mezi zálohy, takže to půjde vzít zpět.`)) return;
+      try { const s = await Platform.backupGet(n); await Platform.backupNow(); await applyBackup(s, `Obnoveno ze zálohy ze dne ${day}.`); } catch (e) { status('Obnova selhala: ' + e.message, true); }
+      return;
+    }
     if (t.id === 'resetChain') { if (confirm('Smazat stažená data z blockchainu a stáhnout znovu?')) { state.chain = null; await save(); doSync(); } return; }
   });
   document.addEventListener('change', async ev => {
     const t = ev.target;
     if (t.id === 'files') return handleFiles([...t.files]);
     if (t.id === 'coinSel') { state.coin = t.value; await save(); return render(); }
-    if (t.id === 'restore' && t.files[0]) { const s = JSON.parse(await readText(t.files[0])); if (s && s.settings) { const keep = state.pair; state = Object.assign(defState(), s); delete state.pair; if (keep) state.pair = keep; await save(); render(); status('Obnoveno ze zálohy.'); } return; }
+    if (t.id === 'restore' && t.files[0]) return applyBackup(JSON.parse(await readText(t.files[0])), 'Obnoveno ze zálohy.');
     if (t.id === 'ySel') { ui.year = t.value; return render(); }
     if (t.id === 'onlyTodo') { ui.onlyTodo = t.checked; return render(); }
     // pole adres: jen uložit, NEpřekreslovat (jinak by zmizelo tlačítko, na které se právě kliká)

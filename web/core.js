@@ -1,7 +1,9 @@
 /* Krypto správa – jádro (čistá logika, bez UI). Běží v prohlížeči i v Node (testy). */
 (function (root) {
   'use strict';
-  const VERSION = '0.6.14';
+  const VERSION = '0.6.15';
+  /** osvobození krypta (100 000 Kč ročně a časový test 3 roky) platí pro převody od 15. 2. 2025 – zákon č. 32/2025 Sb., výklad Finanční správy z 4/2026; doba držení před tímto dnem se počítá */
+  const TAX_FROM = '2025-02-15';
   const SHELLEY_EPOCH = 208, SHELLEY_START = 1596059091000, EPOCH_MS = 432000000;
   const DAY = 86400000, HOUR = 3600000;
   const STABLE_USD = new Set(['USD', 'USDT', 'USDC', 'BUSD', 'FDUSD', 'DAI', 'TUSD']);
@@ -603,8 +605,8 @@
     }
     const gone = evs.filter(e => e.rk === 'gone' && !e.overridden && e.qty >= MINAMT);
     if (gone.length) {
-      const g25 = gone.filter(e => e.day >= '2025-01-01');
-      warnings.push({ type: 'gone', text: `${gone.length} odchozích pohybů (${fmtN(gone.reduce((a, e) => a + e.qty, 0), DP)} ${SYM}) odešlo na cizí adresy a nevrátilo se – evidence je odepisuje bez příjmu, aby seděla se skutečným zůstatkem. Pokud šlo o prodej nebo směnu, označ je v „Kam odešly ${SYM}“ jako Burza/prodej; pokud o tvoji jinou peněženku, přidej ji.` + (g25.length ? ` Pozor: ${g25.length} z nich (${fmtN(g25.reduce((a, e) => a + e.qty, 0), DP)} ${SYM}) je z roku 2025 nebo novější – případný prodej by se počítal do limitu 100 000 Kč.` : '') });
+      const g25 = gone.filter(e => e.day >= TAX_FROM);
+      warnings.push({ type: 'gone', text: `${gone.length} odchozích pohybů (${fmtN(gone.reduce((a, e) => a + e.qty, 0), DP)} ${SYM}) odešlo na cizí adresy a nevrátilo se – evidence je odepisuje bez příjmu, aby seděla se skutečným zůstatkem. Pokud šlo o prodej nebo směnu, označ je v „Kam odešly ${SYM}“ jako Burza/prodej; pokud o tvoji jinou peněženku, přidej ji.` + (g25.length ? ` Pozor: ${g25.length} z nich (${fmtN(g25.reduce((a, e) => a + e.qty, 0), DP)} ${SYM}) je z 15. 2. 2025 nebo novější – případný prodej by se počítal do limitu 100 000 Kč.` : '') });
     }
     const inc = evs.filter(e => e.rk === 'incoming' && !e.overridden);
     if (inc.length) warnings.push({ type: 'incoming', text: `${inc.length} příchozích transakcí (${fmtN(inc.reduce((a, e) => a + e.qty, 0), DP)} ${SYM}) nemá doložený nákup – berou se jako nabyté v den příchodu za tržní cenu. Pro skutečné datum a cenu nákupu (časový test!) nahraj v Nastavení exporty z burz.` });
@@ -639,17 +641,17 @@
         }
         if (need > 1e-6) { shortfall += need; parts.push({ lotId: null, lotDay: null, lotKind: 'chybí', ada: need, cost: 0 }); }
         if (e.rk === 'sell') {
-          const price = e.valueCzk != null && Q > 0 ? e.valueCzk / Q : null;
+          const price = e.valueCzk != null && Q > 0 ? e.valueCzk / Q : null, old = e.day < TAX_FROM;   // old = před novelou: daní se zisk, bez osvobození
           let incEx = 0, incNon = 0, costNon = 0, adaEx = 0, adaNon = 0;
           for (const p of parts) {
             const inc = price != null ? p.ada * price : 0; p.income = inc;
-            p.exempt = p.lotDay != null && e.day >= exemptFrom(p.lotDay);
+            p.exempt = !old && p.lotDay != null && e.day >= exemptFrom(p.lotDay);
             p.heldDays = p.lotDay ? daysBetween(p.lotDay, e.day) : null;
             if (p.exempt) { incEx += inc; adaEx += p.ada; } else { incNon += inc; costNon += p.cost; adaNon += p.ada; }
           }
           const feeAlloc = e.feeCzk ? e.feeCzk * (adaNon / Q) : 0;
           const costAll = parts.reduce((s, p) => s + p.cost, 0) + (e.feeCzk || 0);
-          sales.push({ id: e.id, day: e.day, year: +e.day.slice(0, 4), source: e.source, ada: Q, income: e.valueCzk || 0, valueSrc: e.valueSrc, swap: e.swap, incomeExempt: incEx, incomeNon: incNon, costNon: costNon + feeAlloc, costAll, adaExempt: adaEx, adaNon, parts, note: e.note });
+          sales.push({ id: e.id, day: e.day, old, year: +e.day.slice(0, 4), source: e.source, ada: Q, income: e.valueCzk || 0, valueSrc: e.valueSrc, swap: e.swap, incomeExempt: incEx, incomeNon: incNon, costNon: costNon + feeAlloc, costAll, adaExempt: adaEx, adaNon, parts, note: e.note });
         }
         e.parts = parts;
       }
@@ -658,8 +660,8 @@
 
     /* roky */
     const years = {};
-    const Y = y => (years[y] = years[y] || { year: y, salesAda: 0, income: 0, incomeExempt: 0, incomeNon: 0, costNon: 0, costAll: 0, adaExempt: 0, adaNon: 0, rewardsAda: 0, rewardsCzk: 0, rewardsUsd: 0, rewardsEur: 0, rewardsCount: 0, fees: 0, buysAda: 0, buysCzk: 0 });
-    for (const s of sales) { const y = Y(s.year); y.salesAda += s.ada; y.income += s.income; y.incomeExempt += s.incomeExempt; y.incomeNon += s.incomeNon; y.costNon += s.costNon; y.costAll += s.costAll; y.adaExempt += s.adaExempt; y.adaNon += s.adaNon; }
+    const Y = y => (years[y] = years[y] || { year: y, salesAda: 0, income: 0, incomeExempt: 0, incomeNon: 0, costNon: 0, costAll: 0, incomeOld: 0, costOld: 0, adaExempt: 0, adaNon: 0, rewardsAda: 0, rewardsCzk: 0, rewardsUsd: 0, rewardsEur: 0, rewardsCount: 0, fees: 0, buysAda: 0, buysCzk: 0 });
+    for (const s of sales) { const y = Y(s.year); y.salesAda += s.ada; y.income += s.income; if (s.old) { y.incomeOld += s.income; y.costOld += s.costAll; } else { y.incomeExempt += s.incomeExempt; y.incomeNon += s.incomeNon; y.costNon += s.costNon; } y.costAll += s.costAll; y.adaExempt += s.adaExempt; y.adaNon += s.adaNon; }
     for (const e of evs) {
       const y = +e.day.slice(0, 4);
       if (e.rk === 'reward') { const o = Y(y); o.rewardsAda += e.ada; o.rewardsCzk += e.valueCzk || 0; o.rewardsUsd += (e.usdPrice || 0) * e.ada; const er = PA.fxRate('EUR', e.day); if (er && e.valueCzk) o.rewardsEur += e.valueCzk / er; o.rewardsCount++; }
@@ -670,11 +672,12 @@
     for (const y of Object.values(years)) {
       const other = +(S.otherCryptoIncome[y.year] || 0);
       y.otherCrypto = other;
-      y.limitBase = (S.includeExemptInLimit ? y.income : y.incomeNon) + other;
-      // osvobození (časový test, limit 100 000 Kč) platí pro krypto od roku 2025; dříve jiný režim
+      // do limitu 100 000 Kč jdou jen prodeje od 15. 2. 2025; starší se daní postaru (zisk, § 10) bez ohledu na limit a stáří
+      y.limitIncome = (S.includeExemptInLimit ? y.incomeExempt : 0) + y.incomeNon;
+      y.limitBase = y.limitIncome + other;
       y.oldRegime = y.year < 2025;
       y.withinLimit = y.limitBase <= S.limitCzk;
-      y.taxableSales = y.oldRegime ? (y.income - y.costAll) : (y.withinLimit ? 0 : (y.incomeNon - y.costNon));
+      y.taxableSales = (y.incomeOld - y.costOld) + (y.oldRegime || y.withinLimit ? 0 : y.incomeNon - y.costNon);
       y.stakingIncome = S.stakingTaxedOnReceipt ? y.rewardsCzk : 0;
     }
 
@@ -891,7 +894,7 @@
     return { name, amount: fmtN(qty / Math.pow(10, d), d ? Math.min(d, 4) : 0) };
   }
 
-  const API = { VERSION, reprice, tokenLabel, tokenParts, tokenLots, epochStart, dayKey, dayToMs, addDays, addYears, exemptFrom, daysBetween, parseDate, parseNum, parseCSV, importFile, mergeImports, chainEvents, priceApi, compute, parseKlines, parseCnbYear, reduceTx, normRewards, bech32Valid, stakeFromAddress, b32decode, fmtN };
+  const API = { VERSION, TAX_FROM, reprice, tokenLabel, tokenParts, tokenLots, epochStart, dayKey, dayToMs, addDays, addYears, exemptFrom, daysBetween, parseDate, parseNum, parseCSV, importFile, mergeImports, chainEvents, priceApi, compute, parseKlines, parseCnbYear, reduceTx, normRewards, bech32Valid, stakeFromAddress, b32decode, fmtN };
   if (typeof module !== 'undefined' && module.exports) module.exports = API;
   root.AdaCore = API;
 })(typeof window !== 'undefined' ? window : globalThis);

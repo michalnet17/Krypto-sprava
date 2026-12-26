@@ -461,7 +461,7 @@ const Chains = (() => {
     const map = P.coins[sym] = P.coins[sym] || {};
     const days = Object.keys(map).sort();
     if (P.src[sym] === 'coingecko' && opt.cg) return syncPriceCg(map, sym, opt, log, days);
-    let start = days.length ? Date.parse(days[days.length - 1]) - 2 * 86400000 : Date.UTC(2017, 7, 1);
+    let start = priceFrom(P, sym, days, Date.UTC(2017, 7, 1));
     for (let guard = 0; guard < 20; guard++) {
       let r = null;
       for (const host of ['https://data-api.binance.vision', 'https://api.binance.com']) {
@@ -469,13 +469,35 @@ const Chains = (() => {
         if (r.ok && r.status < 300) break;
       }
       if (r.ok && r.status === 400 && opt.cg && !days.length) { P.src[sym] = 'coingecko'; return syncPriceCg(map, sym, opt, log, days); } // pár na Binance není
-      if (!r.ok || r.status >= 300) { log(`Cena ${sym}: Binance HTTP ${r.status}`); return; }
+      if (!r.ok || r.status >= 300) { log(`Cena ${sym}: Binance HTTP ${r.status}`); if (opt.cg) await fillCg(P, map, sym, opt, log); return; }
       const arr = JSON.parse(r.body);
       Object.assign(map, AdaCore.parseKlines(arr));
       if (arr.length < 1000) break;
       start = arr[arr.length - 1][0] + 86400000;
     }
+    if (P.fill) delete P.fill[sym];
     log(`Cena ${sym}: ${Object.keys(map).length} dní`);
+  }
+  /** od kterého dne stahovat z Binance: poslední 2 dny znovu, a dny doplněné ze zálohy přepsat celé */
+  function priceFrom(P, sym, days, first) {
+    const last = days.length ? Date.parse(days[days.length - 1]) - 2 * 86400000 : first, f = P.fill && P.fill[sym];
+    return f ? Math.min(last, Date.parse(f)) : last;
+  }
+  /** záloha za Binance: doplní jen chybějící dny z CoinGecko (cena o půlnoci UTC = zavírací cena předchozího dne) a zapamatuje si odkdy; vrací počet dní */
+  async function fillCg(P, map, sym, opt, log) {
+    const days = Object.keys(map).sort(), last = days.length ? Date.parse(days[days.length - 1]) : 0, F = P.fill = P.fill || {};
+    const need = last ? Math.min(365, Math.max(2, Math.ceil((Date.now() - last) / 86400000) + 1)) : 365;
+    const r = await Platform.http('GET', `https://api.coingecko.com/api/v3/coins/${encodeURIComponent(opt.cg)}/market_chart?vs_currency=usd&days=${need}&interval=daily`, null, opt.cgKey ? { 'x-cg-demo-api-key': opt.cgKey } : {});
+    if (!r.ok || r.status >= 300) { log(`Cena ${sym}: záložní CoinGecko HTTP ${r.status}`); return 0; }
+    let n = 0;
+    for (const [ms, v] of JSON.parse(r.body || '{}').prices || []) {
+      if (!(v > 0)) continue;
+      const mid = ms % 86400000 < 900000, d = new Date(mid ? ms - 86400000 / 2 : ms).toISOString().slice(0, 10);
+      if (map[d] != null && !(F[sym] && d >= F[sym])) continue;   // cenu z Binance nepřepisovat
+      map[d] = +v; n++; if (!F[sym] || d < F[sym]) F[sym] = d;
+    }
+    log(`Cena ${sym}: Binance neodpovídá, ${n} dní doplněno z CoinGecko`);
+    return n;
   }
   /** ceny z CoinGecko (mince, které nejsou na Binance); bez placeného klíče jen posledních 365 dní */
   async function syncPriceCg(map, sym, opt, log, days) {
@@ -531,6 +553,6 @@ const Chains = (() => {
 
   const SYNC = { BTC: syncBTC, ETH: syncETH, SOL: syncSOL };
   const REDUCE = { BTC: reduceBTC, ETH: reduceETH, SOL: reduceSOL };
-  return { SYNC, REDUCE, units, syncPrice, reduceBTC, reduceETH, reduceSOL, btcWithdrawDest, taprootCheck, TR_MANY };
+  return { SYNC, REDUCE, units, syncPrice, priceFrom, fillCg, reduceBTC, reduceETH, reduceSOL, btcWithdrawDest, taprootCheck, TR_MANY };
 })();
 if (typeof module !== 'undefined' && module.exports) module.exports = Chains;

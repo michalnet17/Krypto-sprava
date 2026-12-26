@@ -2,6 +2,13 @@
    Odtud se bere popis na GitHubu, lišta s aktualizací i historie v Nastavení.
    Formát: "## verze (datum)" a pod tím řádky "- …", srozumitelně pro uživatele, bez zpětných apostrofů. */
 window.ZMENY = `
+## 0.6.15 (26. 12. 2026)
+- Daně: osvobození (100 000 Kč ročně a 3 roky) platí až pro prodeje od 15. 2. 2025. Prodeje z ledna a začátku února 2025 se teď počítají podle starých pravidel
+- ADA: nový Hlídač stakingu ukáže, jestli jdou vybrat odměny, jestli máš platného zástupce pro hlasování (DRep) a jak je na tom pool
+- PC: automatická záloha každý den, starší stav obnovíš v Nastavení → Záloha
+- Mobil: data appky se už nezálohují do Google účtu
+- Když neodpovídá Binance, ceny se vezmou z CoinGecko
+
 ## 0.6.14 (25. 12. 2026)
 - Mobil: ikona oka vpravo nahoře skryje částky a množství mincí (okénka s cenami a procenta zůstanou vidět), appka si to pamatuje
 

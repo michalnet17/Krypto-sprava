@@ -1,4 +1,4 @@
-Krypto sprava 0.6.14 - prehled ADA, BTC, ETH, SOL a dalsich, staking a dane (CZ)
+Krypto sprava 0.6.15 - prehled ADA, BTC, ETH, SOL a dalsich, staking a dane (CZ)
 =============================================================================
 
 Windows
@@ -34,7 +34,7 @@ PDF zprava: Export -> PDF otevre zpravu v prohlizeci -> "Ulozit jako PDF" (vsech
 
 Android
 -------
-BUILD-APK.bat -> files\KryptoSprava-0.6.14-debug.apk (Gradle wrapper se zkopiruje ze slozky
+BUILD-APK.bat -> files\KryptoSprava-0.6.15-debug.apk (Gradle wrapper se zkopiruje ze slozky
 v promenne GRADLE_WRAPPER_FROM, SDK z %LOCALAPPDATA%\Android\Sdk, platforma 35). Jednodussi: GitHub Actions.
 Exporty CSV z telefonu jdou do Stazene soubory/Krypto-sprava.
 Data PC a telefonu jsou oddelena - prenos: Synchronizace (nize) nebo Nastaveni -> Zaloha (JSON) -> Obnovit.
@@ -94,7 +94,8 @@ Jak to pocita
 - Kontrola zustatku porovna evidenci se skutecnym zustatkem a ukaze rozdil.
 - Co odeslo na cizi adresu a nevratilo se, se odepise bez prijmu (evidence = skutecny zustatek).
   Pokud slo o prodej/smenu, oznac to v "Kam odesly" jako Burza/prodej.
-- Pravidla 3 roky a 100 000 Kc plati od roku 2025. Roky pred 2025 jsou jen informativni.
+- Pravidla 3 roky a 100 000 Kc plati pro prodeje od 15. 2. 2025 (doba drzeni pred tim se pocita).
+  Starsi prodeje se posuzuji postaru - dani se zisk bez ohledu na limit a stari.
 
 Nejsem danovy poradce - vysledky si nech zkontrolovat.
 

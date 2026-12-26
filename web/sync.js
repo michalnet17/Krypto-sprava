@@ -131,10 +131,12 @@ const Sync = (() => {
     const info = await koios('account_info', { _stake_addresses: stakes }, token);
     let total = 0, rew = 0, utxo = 0; const pools = [], perStake = {};
     for (const a of info) {
-      total += +(a.total_balance || 0); rew += +(a.rewards_available || 0); utxo += +(a.utxo || 0); if (a.delegated_pool) pools.push(a.delegated_pool);
-      perStake[a.stake_address] = { total: +(a.total_balance || 0) / 1e6, rewards: +(a.rewards_available || 0) / 1e6, pool: a.delegated_pool || '', status: a.status || '' };
+      const wd = a.withdrawable_balance != null ? a.withdrawable_balance : a.rewards_available;   // rewards_available Koios ruší
+      total += +(a.total_balance || 0); rew += +(wd || 0); utxo += +(a.utxo || 0); if (a.delegated_pool) pools.push(a.delegated_pool);
+      perStake[a.stake_address] = { total: +(a.total_balance || 0) / 1e6, rewards: +(wd || 0) / 1e6, pool: a.delegated_pool || '', status: a.status || '', drep: 'delegated_drep' in a ? a.delegated_drep || '' : null };
     }
     ch.info = { total: total / 1e6, rewardsAvail: rew / 1e6, utxo: utxo / 1e6, pools, perStake, at: Date.now() };
+    try { await stakeWatch(ch, token, log); } catch (e) { log('Hlídač stakingu: ' + e.message); }
     // tokeny, které aktuálně držíš
     try {
       const as = await koiosAll('account_assets', { _stake_addresses: stakes }, token);
@@ -146,6 +148,25 @@ const Sync = (() => {
       ch.assets = rows; log(`Tokenů v peněženkách: ${rows.length}`);
     } catch (e) { log('Tokeny se nepodařilo načíst: ' + e.message); }
     log(`Zůstatek na blockchainu: ${C.fmtN(total / 1e6, 2)} ADA`);
+  }
+
+  /** stav poolu a hlasovacího zástupce (DRep) – bez platného zástupce nejdou vybrat odměny */
+  async function stakeWatch(ch, token, log) {
+    const per = Object.values(ch.info.perStake), uniq = a => [...new Set(a.filter(Boolean))], txt = x => String((x && typeof x === 'object' ? x['@value'] : x) || '').slice(0, 60), num = x => x == null || x === '' ? null : +x;
+    const pools = uniq(per.map(p => p.pool)), dreps = uniq(per.map(p => p.drep)).filter(d => !/^drep_always/.test(d));
+    const w = { at: Date.now(), pools: {}, dreps: {} };
+    if (pools.length) {
+      for (const p of await koios('pool_info', { _pool_bech32_ids: pools }, token)) {
+        const m = p.meta_json || {};
+        w.pools[p.pool_id_bech32] = { ticker: txt(m.ticker), name: txt(m.name), status: p.pool_status || '', retiring: num(p.retiring_epoch), sat: num(p.live_saturation), margin: num(p.margin), pledge: num(p.pledge), livePledge: num(p.live_pledge) };
+      }
+    }
+    if (dreps.length) {
+      for (const d of await koios('drep_info', { _drep_ids: dreps }, token)) w.dreps[d.drep_id] = { status: d.drep_status || (d.registered === false ? 'deregistered' : 'registered'), active: d.active !== false, expires: num(d.expires_epoch_no) };
+      try { for (const d of await koios('drep_metadata', { _drep_ids: dreps }, token)) if (w.dreps[d.drep_id]) w.dreps[d.drep_id].name = txt(((d.meta_json || {}).body || {}).givenName); }
+      catch (e) { /* jméno je jen navíc */ }
+    }
+    ch.watch = w;
   }
 
   /** výběry z burz s hashem, které nedorazily na zadané stake adresy -> najdi cílovou peněženku */
@@ -255,7 +276,7 @@ const Sync = (() => {
     P.cnb = P.cnb || { USD: {}, EUR: {} }; P.cnbYears = P.cnbYears || {};
     // Binance klines ADAUSDT
     const days = Object.keys(P.ada_usd).sort();
-    let start = days.length ? Date.parse(days[days.length - 1]) - 2 * 86400000 : Date.UTC(2018, 3, 17);
+    let start = Chains.priceFrom(P, 'ADA', days, Date.UTC(2018, 3, 17)), backup = false;
     log('Binance: ceny ADA/USD…');
     for (let guard = 0; guard < 20; guard++) {
       let r = null;
@@ -263,12 +284,17 @@ const Sync = (() => {
         r = await Platform.http('GET', `${host}/api/v3/klines?symbol=ADAUSDT&interval=1d&startTime=${start}&limit=1000`, null, {});
         if (r.ok && r.status < 300) break;
       }
-      if (!r.ok || r.status >= 300) throw new Error('Binance klines: HTTP ' + r.status + ' ' + String(r.body).slice(0, 150));
+      if (!r.ok || r.status >= 300) {   // záloha: chybějící dny z CoinGecko
+        backup = await Chains.fillCg(P, P.ada_usd, 'ADA', { cg: 'cardano', cgKey: state.settings.cgKey }, log) > 0;
+        if (!backup) throw new Error('Binance klines: HTTP ' + r.status + ' ' + String(r.body).slice(0, 150));
+        break;
+      }
       const arr = JSON.parse(r.body);
       Object.assign(P.ada_usd, C.parseKlines(arr));
       if (arr.length < 1000) break;
       start = arr[arr.length - 1][0] + 86400000;
     }
+    if (!backup && P.fill) delete P.fill.ADA;
     // ČNB
     const cy = new Date().getFullYear();
     for (let y = Math.max(2015, minYear || 2018); y <= cy; y++) {

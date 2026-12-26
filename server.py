@@ -6,13 +6,16 @@ import json, os, re, sys, io, hashlib, zipfile, shutil, subprocess, tempfile, th
 from http.server import ThreadingHTTPServer, SimpleHTTPRequestHandler
 from urllib.parse import urlparse
 
-VERSION = '0.6.14'
+VERSION = '0.6.15'
 REPO = 'michalnet17/krypto-sprava'
 PORT = int(os.environ.get('ADA_DANE_PORT', '8765'))
 BASE = os.path.dirname(os.path.abspath(__file__))
 WEB = os.path.join(BASE, 'web')
 DATA = os.path.join(BASE, 'data')
 STATE = os.path.join(DATA, 'state.json')
+ZAL = os.path.join(DATA, 'zalohy')                # automaticke zalohy stavu (jen na tomhle PC)
+ZAL_RE = re.compile(r'^state-(\d{4}-\d{2}-\d{2})(?:_(\d{6}))?\.json$')
+ZAL_DAYS, ZAL_MONTHS = 14, 12                     # poslednich 14 dni + posledni zaloha z kazdeho mesice rok zpet
 SYNC_CFG = os.path.join(DATA, 'sync.json')        # token pro mobil (jen otisk tajneho klice - data jsou sifrovana v appce)
 SYNC_OUT = os.path.join(DATA, 'sync_outbox.json')  # sifrovane nastaveni z PC pro mobil
 SYNC_IN = os.path.join(DATA, 'sync_inbox.json')    # sifrovane nastaveni z mobilu pro PC
@@ -33,6 +36,65 @@ def _ssl_context():
 
 
 SSL_CTX, SSL_SRC = _ssl_context()
+
+
+# ---------- automaticke zalohy ----------
+_zal_lock = threading.Lock()
+
+
+def zalohy():
+    try:
+        return sorted((f for f in os.listdir(ZAL) if ZAL_RE.match(f)), reverse=True)
+    except OSError:
+        return []
+
+
+def _zal_kopie(name):
+    dst = os.path.join(ZAL, name)
+    if os.path.exists(dst):
+        return False
+    os.makedirs(ZAL, exist_ok=True)
+    shutil.copyfile(STATE, dst + '.tmp')
+    os.replace(dst + '.tmp', dst)
+    return True
+
+
+def _zal_uklid():
+    days, months = [], []
+    for f in zalohy():
+        d = ZAL_RE.match(f).group(1)
+        if d in days:
+            continue
+        if len(days) < ZAL_DAYS:
+            days.append(d)
+            continue
+        if d[:7] not in [m[:7] for m in months] and len(months) < ZAL_MONTHS:
+            months.append(d)
+    keep = set(days) | set(months)
+    for f in zalohy():
+        if ZAL_RE.match(f).group(1) not in keep:
+            os.remove(os.path.join(ZAL, f))
+
+
+def denni_zaloha():
+    """Pred prvnim ulozenim v novem dni schova stav, jak zustal minuly den. Chyba zalohy nesmi zabranit ulozeni."""
+    with _zal_lock:
+        try:
+            day = time.strftime('%Y-%m-%d', time.localtime(os.path.getmtime(STATE)))
+            if day != time.strftime('%Y-%m-%d') and _zal_kopie('state-%s.json' % day):
+                _zal_uklid()
+        except OSError:
+            pass
+
+
+def zaloha_ted():
+    """Zaloha na pozadani (pred obnovou starsi zalohy), aby slo obnovu vratit."""
+    with _zal_lock:
+        if not os.path.exists(STATE):
+            return None
+        name = 'state-%s.json' % time.strftime('%Y-%m-%d_%H%M%S')
+        _zal_kopie(name)
+        return name
 
 
 def _is_ssl_error(e):
@@ -130,6 +192,24 @@ class H(SimpleHTTPRequestHandler):
             return
         if self.path == '/api/ping':
             return self._json(200, {'ok': True, 'platform': 'pc', 'version': VERSION, 'ssl': SSL_SRC, 'python': sys.version.split()[0], 'selfUpdate': True})
+        if self.path == '/api/backups':
+            out = []
+            for f in zalohy():
+                m = ZAL_RE.match(f)
+                out.append({'name': f, 'day': m.group(1), 'time': m.group(2) or '', 'size': os.path.getsize(os.path.join(ZAL, f))})
+            return self._json(200, {'ok': True, 'list': out, 'dir': ZAL})
+        if self.path.startswith('/api/backups/'):
+            name = self.path.rsplit('/', 1)[1]
+            txt = _read(os.path.join(ZAL, name)) if ZAL_RE.match(name) else None
+            if txt is None:
+                return self._json(404, {'ok': False})
+            b = txt.encode('utf-8')
+            self.send_response(200)
+            self.send_header('Content-Type', 'application/json; charset=utf-8')
+            self.send_header('Content-Length', str(len(b)))
+            self.end_headers()
+            self.wfile.write(b)
+            return
         if self.path == '/api/sync/info':
             return self._json(200, sync_info())
         if self.path == '/api/sync/inbox':
@@ -144,6 +224,7 @@ class H(SimpleHTTPRequestHandler):
             data = self._body()
             json.loads(data.decode('utf-8'))  # validace
             if os.path.exists(STATE):
+                denni_zaloha()
                 shutil.copyfile(STATE, STATE + '.bak')
             tmp = STATE + '.tmp'
             with open(tmp, 'wb') as f:
@@ -180,6 +261,8 @@ class H(SimpleHTTPRequestHandler):
             if r.get('ok') and not r.get('same'):
                 restart_later()
             return
+        if self.path == '/api/backups/now':
+            return self._json(200, {'ok': True, 'name': zaloha_ted()})
         if self.path == '/api/sync/setup':
             req = json.loads(self._body().decode('utf-8') or '{}')
             return self._json(200, sync_setup(req))
@@ -572,6 +655,7 @@ def main():
     if not restarted:  # po aktualizaci je stranka uz otevrena a sama se obnovi
         threading.Timer(0.8, lambda: webbrowser.open(url)).start()
     try:
+        denni_zaloha()
         srv.serve_forever()
     except KeyboardInterrupt:
         pass
