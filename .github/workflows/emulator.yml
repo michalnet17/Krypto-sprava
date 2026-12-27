@@ -43,7 +43,7 @@ jobs:
           sleep 15
       - name: Zkouška
         run: |
-          pip install -q websocket-client==1.8.0 pillow==11.0.0
+          pip install -q websocket-client==1.8.0 pillow==12.0.0
           python3 tools/emulator_test.py android/app/build/outputs/apk/debug/app-debug.apk snimky
       - if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
