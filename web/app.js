@@ -316,6 +316,7 @@
   /** překreslí čísla na místě (i během aktualizace dat); ne při psaní do políčka nebo označeném textu */
   function liveRender(changed) {
     renderLiveBadge();
+    if (changed && ALL && Date.now() - watchAt > 60000) pushWatch(500);
     if (!changed || !ALL || drag) return;
     const dot = $('#livePx');   // tečka pípne při každém načtení, i když se cena nehnula
     if (dot.animate && !(CALM && CALM.matches)) { try { dot.animate([{ boxShadow: '0 0 0 0 rgba(34,197,94,.7)' }, { boxShadow: '0 0 0 7px rgba(34,197,94,0)' }], { duration: 900, easing: 'ease-out', pseudoElement: '::before' }); } catch (e) { /* starší WebView */ } }
@@ -1349,7 +1350,7 @@
   }
   function vSharedSettings() {
     const S = state.settings, ALLM = SYM === 'ALL';
-    return `${ALLM ? addCoinCard() : ''}<div class="card"><h3>Pravidla</h3>
+    return `${ALLM ? addCoinCard() : ''}${phoneCard()}<div class="card"><h3>Pravidla</h3>
       <label class="row"><input type="checkbox" id="stTax" ${S.stakingTaxedOnReceipt ? 'checked' : ''}> Staking odměny = příjem v den připsání (jejich hodnota je pořizovací cena)</label>
       <label class="row"><input type="checkbox" id="inclEx" ${S.includeExemptInLimit ? 'checked' : ''}> Do limitu 100 000 Kč započítávat i prodeje mincí starších 3 let (opatrnější)</label>
       <div class="row2">Roční limit: <input type="number" id="limit" value="${S.limitCzk}" style="width:120px"> Kč</div></div>
@@ -1390,6 +1391,77 @@
       <div><p class="small"><b>BTC</b> (Bitcoin)</p>
       <div class="mono small" style="word-break:break-all">${donateBtc()}</div>
       <div class="row2"><button class="btn sec small" id="copyDonateBtc">Kopírovat BTC adresu</button></div></div></div></div>`;
+  }
+
+  /* ---------- telefon: upozornění, zámek a widget (nativní část: Hlidac.java, Widget.java) ---------- */
+  const PH = Platform.phone;
+  const curMul = cur => { const r = RATES(); return cur === 'USD' ? 1 : cur === 'EUR' ? (r.usd && r.eur ? r.usd / r.eur : null) : r.usd || null; };   // 1 USD ve zvolené měně
+  const inCur = (v, cur) => { const n = C.fmtN(v, v >= 1000 || v % 1 === 0 ? 0 : v >= 1 ? 2 : 4); return cur === 'USD' ? '$' + n : n + ' ' + CURL[cur]; };
+  const alTitle = a => `${a.sym} ${a.dir === 'up' ? 'nad' : 'pod'} ${inCur(a.val, a.cur)}`;
+  const usdOf = sym => { const p = livePx(sym), r = ALL.R[sym]; return p ? p.usd : r ? r.summary.priceUsd : null; };
+  const alSyms = () => [...new Set([...ALL.syms, ...tileKeys()])].filter(x => COINS[x]);
+  /** dny, kdy další mince přejdou přes 3 roky; drobné (odměny ze stakingu) se sčítají, dokud nedají aspoň 500 Kč */
+  function testDays() {
+    const out = [];
+    for (const sym of ALL.syms) {
+      const r = ALL.R[sym], p = r.summary.priceCzk || 0, L = r.lots.filter(l => !l.exempt).sort((a, b) => a.exemptFrom < b.exemptFrom ? -1 : 1); let q = 0;
+      L.forEach((l, i) => { q += l.ada; if (q * p >= 500 && (!L[i + 1] || L[i + 1].exemptFrom !== l.exemptFrom)) { out.push({ id: sym + ':' + l.exemptFrom, sym, day: l.exemptFrom, qty: q, czk: q * p }); q = 0; } });
+    }
+    return out.sort((a, b) => a.day < b.day ? -1 : 1).slice(0, 60);
+  }
+  const testTxt = t => `${C.fmtN(t.qty, Math.min(4, (COINS[t.sym] || {}).dp || 4))} ${t.sym} (teď asi ${K(t.czk)})`;
+  /** co má telefon hlídat a ukázat ve widgetu; adresy ani historie se do souboru nedávají */
+  function watchData() {
+    const cur = CUR(), mul = curMul(cur); if (!ALL || !mul) return null;
+    const S = state.settings, A = S.alerts || {}, bin = LV ? LV.plan().bin : {}, by = {}; let fixed = 0;
+    const add = (sym, o) => { if (by[sym]) by[sym].qty += o.qty; else by[sym] = Object.assign({ sym }, o); };
+    for (const sym of new Set([...alSyms(), ...(A.price || []).map(a => a.sym)])) {
+      const r = ALL.R[sym], usd = COINS[sym] ? usdOf(sym) : null; if (!(usd > 0)) continue;
+      add(sym, { pair: bin[sym] ? sym + 'USDT' : '', cg: COINS[sym].cg || '', qty: r ? holdings(sym, r.summary) : 0, usd, open: (LV && LV.ref('px', sym, 'h24')) || 0 });
+    }
+    const key = {};
+    for (const t of netTokens()) {
+      if (t.hidden || !(t.val > 0)) continue;
+      const k = t.net === 'ADA' ? t.id.slice(4) : '', b = Live.BIN_TOKENS[k], tp = k && (state.tokenPrices || {})[k];
+      if (!b && !(tp && tp.id)) { fixed += t.val; continue; }
+      const sym = b || t.sym; if (by[sym] && !b) { fixed += t.val; continue; }   // stejný ticker jako jiná mince → jen do součtu
+      key[t.id] = sym; add(sym, { pair: b && bin[b] ? b + 'USDT' : '', cg: (tp && tp.id) || '', qty: t.qty, usd: t.usd, open: (LV && LV.ref('tok', k, 'h24')) || 0 });
+    }
+    return { v: 1, at: Date.now(), mul, unit: CURL[cur], hide: hideAmt, total: S.widgetTotal !== false, light: S.theme === 'light', fixed, coins: Object.values(by), show: tileKeys().map(k => key[k] || k).filter(k => by[k]).slice(0, 3),
+      alerts: (A.price || []).filter(a => !a.hit && curMul(a.cur)).map(a => ({ id: a.id, sym: a.sym, up: a.dir === 'up', usd: a.val / curMul(a.cur), title: alTitle(a) })),
+      test: A.test ? testDays().map(t => ({ id: t.id, day: t.day, title: `${t.sym}: další mince jsou přes 3 roky`, text: hideAmt ? 'Jejich prodej je teď bez daně.' : `${testTxt(t)} – prodej je teď bez daně.` })) : [] };
+  }
+  let watchAt = 0, watchT = null;
+  /** předat telefonu čerstvá čísla (hned / za chvíli / nejvýš 1× za minutu při živých cenách) */
+  function pushWatch(wait) {
+    if (!PH || !ALL) return; clearTimeout(watchT);
+    const go = () => { watchAt = Date.now(); try { const w = watchData(); if (w) PH.watch(w); } catch (e) { log('Widget: ' + e.message); } };
+    if (wait) watchT = setTimeout(go, wait); else go();
+  }
+  /** která upozornění na cenu mezitím cinkla → v appce „upozorněno“ */
+  async function readFired() {
+    const L = PH && (state.settings.alerts || {}).price; if (!L || !L.length) return;
+    const f = PH.info().fired || {}; let n = 0; for (const a of L) if (!a.hit && f[a.id]) { a.hit = f[a.id]; n++; }
+    if (n) { await save(); render(); }
+  }
+  if (PH) {
+    window.__phone = msg => { if (msg) status(msg); if (tab === 'nastaveni') render(); };
+    document.addEventListener('visibilitychange', () => { if (!state) return; if (document.hidden) pushWatch(0); else readFired(); });
+  }
+  function phoneCard() {
+    if (!PH && !(state.pair && state.pair.role === 'pc')) return '';   // na PC jen když je spárovaný telefon
+    const A = state.settings.alerts || {}, L = A.price || [], i = PH ? PH.info() : {}, cur = CUR(), syms = alSyms(), sel = syms.includes(ui.alSym) ? ui.alSym : syms[0], days = testDays(), usd = usdOf(sel);
+    const row = a => `<div class="inc-r"><div class="inc-m"><b class="nomask">${esc(alTitle(a))}</b><div class="small mut">${a.hit ? 'upozorněno ' + new Date(a.hit).toLocaleString('cs-CZ', { day: 'numeric', month: 'numeric', hour: '2-digit', minute: '2-digit' }) : 'hlídám'}</div></div><div class="inc-b">${a.hit ? `<button class="btn sec small" data-alagain="${esc(a.id)}">Hlídat znovu</button>` : ''}<button class="btn sec small" data-aldel="${esc(a.id)}" aria-label="Smazat upozornění">✕</button></div></div>`;
+    return `<div class="card" id="alertCard"><h3>Upozornění v telefonu</h3>
+      ${PH && (L.some(a => !a.hit) || A.test) && !i.notif ? '<div class="warnbox">Telefon téhle appce upozornění nepovoluje, takže nic nepřijde. <button class="btn small" id="alPerm">Povolit</button></div>' : ''}
+      <div class="row2"><select id="alSym" aria-label="Mince">${syms.map(x => `<option${x === sel ? ' selected' : ''}>${esc(x)}</option>`).join('')}</select><select id="alDir" aria-label="Směr"><option value="up"${ui.alDir === 'down' ? '' : ' selected'}>nad</option><option value="down"${ui.alDir === 'down' ? ' selected' : ''}>pod</option></select><input type="text" inputmode="decimal" autocomplete="off" id="alVal" value="${esc(ui.alVal || '')}" placeholder="cena v ${CURL[cur]}" aria-label="Cena v ${CURL[cur]}" style="width:110px"><button class="btn small" id="alAdd">Hlídat</button></div>
+      <div class="small mut nomask">${usd > 0 ? `${esc(sel)} teď ${PU(usd)}` : ''}</div>${L.map(row).join('')}
+      <label class="row"><input type="checkbox" id="alTest" ${A.test ? 'checked' : ''}> <span>Dát vědět, když další mince přejdou přes 3 roky<span class="small mut"><br>${days.length ? `nejbližší ${DK(days[0].day)}: <span class="amt">${testTxt(days[0])}</span>` : 'všechno už je přes 3 roky'}</span></span></label>
+      <p class="small mut">Telefon se dívá asi každou půlhodinu, i když je appka zavřená. Když šetří baterii, může to přijít později. Upozornění na cenu přijde jednou, pak ho jde zapnout znovu.${PH ? '' : ' Nastavíš to i tady, do telefonu se to přenese při synchronizaci.'}</p></div>
+    ${PH ? `<div class="card" id="phoneCard"><h3>Zámek a widget</h3>
+      <label class="row"><input type="checkbox" id="phLock" ${i.lock ? 'checked' : ''} ${i.secure ? '' : 'disabled'}> <span>Odemykat appku otiskem, obličejem nebo PINem telefonu<span class="small mut"><br>${i.secure ? 'Zamkne se po minutě mimo appku.' : 'Nejdřív si v telefonu nastav zámek obrazovky.'}</span></span></label>
+      <label class="row"><input type="checkbox" id="phTotal" ${state.settings.widgetTotal !== false ? 'checked' : ''}> <span>Ve widgetu ukazovat hodnotu portfolia<span class="small mut"><br>Jinak jen ceny. Skryje se i okem nahoře.</span></span></label>
+      <div class="row2">${i.canPin ? '<button class="btn sec small" id="phPin">Přidat widget na plochu</button>' : '<span class="small mut">Widget přidáš podržením prstu na ploše → Widgety → Krypto správa.</span>'}</div></div>` : ''}`;
   }
 
   /* ---------- exporty CSV ---------- */
@@ -1535,6 +1607,7 @@
     renderSide();
     const eye = $('#btnEye'); if (eye) { eye.classList.toggle('on', hideAmt); eye.title = hideAmt ? 'Ukázat částky' : 'Skrýt částky'; eye.setAttribute('aria-pressed', hideAmt ? 'true' : 'false'); }
     if (hideAmt) { maskAmounts($('#view')); maskAmounts($('#side')); }
+    pushWatch(1500);
   }
 
   async function handleFiles(files) {
@@ -1700,6 +1773,21 @@
     if (t.closest && t.closest('#btnEye')) { hideAmt = !hideAmt; try { localStorage.setItem('ks-hide', hideAmt ? '1' : '0'); } catch (e) { /* nic */ } return render(); }
     if (t.dataset && t.dataset.ctf) { ui.ctF = t.dataset.ctf; return render(); }
     if (t.id === 'ctDone') { ui.ctDone = !ui.ctDone; return render(); }
+    if (t.id === 'alPerm') return PH.askNotify();
+    if (t.id === 'phPin') return PH.pinWidget();
+    if (t.id === 'alAdd') {
+      const A = state.settings.alerts = state.settings.alerts || {}, sym = $('#alSym').value, dir = $('#alDir').value, val = numIn($('#alVal').value), cur = CUR(), mul = curMul(cur), usd = usdOf(sym);
+      if (!(val > 0) || !mul) return status('Zadej cenu, na kterou mám upozornit.');
+      if (usd > 0 && (dir === 'up' ? usd * mul >= val : usd * mul <= val)) return status(`${sym} už teď je ${dir === 'up' ? 'nad' : 'pod'} ${inCur(val, cur)} (${PU(usd)}).`);
+      (A.price = A.price || []).push({ id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), sym, dir, val, cur }); ui.alSym = sym; ui.alDir = dir; ui.alVal = '';
+      await save(); render(); status(`Hlídám: ${alTitle(A.price[A.price.length - 1])}.`); if (PH && !PH.info().notif) PH.askNotify(); return;
+    }
+    if (t.dataset && (t.dataset.aldel || t.dataset.alagain)) {
+      const A = state.settings.alerts || {}, id = t.dataset.aldel || t.dataset.alagain, a = (A.price || []).find(x => x.id === id); if (!a) return;
+      if (t.dataset.aldel) A.price = A.price.filter(x => x !== a);
+      else { const u = usdOf(a.sym), m = curMul(a.cur); if (u > 0 && m && (a.dir === 'up' ? u * m >= a.val : u * m <= a.val)) return status(`${a.sym} je pořád ${a.dir === 'up' ? 'nad' : 'pod'} ${inCur(a.val, a.cur)} – zapni to, až se cena vrátí.`); a.id = Date.now().toString(36) + 'z'; a.hit = null; }
+      await save(); return render();
+    }
     if (t.dataset && t.dataset.hr) { state.settings.histRange = t.dataset.hr; await save(); return render(); }
     if (t.dataset && t.dataset.simq) {
       const sym = simSym(), x = simRes(sym), s = ALL.R[sym].summary, dp = (COINS[sym] || {}).dp != null ? COINS[sym].dp : 4, m = Math.pow(10, dp);
@@ -1808,6 +1896,11 @@
     if (t.id === 'restore' && t.files[0]) return applyBackup(JSON.parse(await readText(t.files[0])), 'Obnoveno ze zálohy.');
     if (t.id === 'ySel') { ui.year = t.value; return render(); }
     if (t.id === 'simCoin') { ui.simSym = t.value; return render(); }
+    if (t.id === 'alSym') { ui.alSym = t.value; ui.alVal = $('#alVal').value; return render(); }
+    if (t.id === 'alDir') { ui.alDir = t.value; return; }
+    if (t.id === 'alTest') { (state.settings.alerts = state.settings.alerts || {}).test = t.checked; await save(); render(); if (t.checked && PH && !PH.info().notif) PH.askNotify(); return; }
+    if (t.id === 'phLock') { PH.setLock(t.checked); return; }   // zapne se až po ověření, pak se Nastavení překreslí
+    if (t.id === 'phTotal') { state.settings.widgetTotal = t.checked; await save(); return pushWatch(0); }
     if (t.id === 'onlyTodo') { ui.onlyTodo = t.checked; return render(); }
     // pole adres: jen uložit, NEpřekreslovat (jinak by zmizelo tlačítko, na které se právě kliká)
     if (t.id === 'stakes' || t.id === 'token' || t.id === 'cgKey') { readStakeInputs(); await save(); return; }
@@ -1860,7 +1953,7 @@
       tokens: () => Object.entries(state.tokenPrices || {}).filter(([k]) => ((state.chain || {}).assets || []).some(a => a.policy + '.' + a.name === k)).map(([key, p]) => ({ key, id: p.id })),
       onUpdate: liveRender
     });
-    LV.start();
+    LV.start(); readFired();
     const pg = await Platform.ping();
     // server se mění jen občas – varovat, jen když je starší než potřebná verze
     const SERVER_MIN = '0.4.6';

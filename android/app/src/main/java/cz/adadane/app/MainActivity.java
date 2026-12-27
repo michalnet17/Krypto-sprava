@@ -1,26 +1,36 @@
 package cz.adadane.app;
 
 import android.app.Activity;
+import android.app.KeyguardManager;
 import android.app.PendingIntent;
+import android.appwidget.AppWidgetManager;
+import android.content.ComponentName;
 import android.content.ContentValues;
 import android.Manifest;
 import android.content.Intent;
+import android.content.SharedPreferences;
+import android.content.pm.ApplicationInfo;
 import android.content.pm.PackageInfo;
 import android.content.pm.PackageInstaller;
 import android.content.pm.PackageManager;
 import android.content.pm.Signature;
 import android.graphics.Color;
 import android.graphics.Insets;
+import android.hardware.biometrics.BiometricManager;
+import android.hardware.biometrics.BiometricPrompt;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.CancellationSignal;
 import android.os.Environment;
+import android.os.SystemClock;
 import android.print.PrintAttributes;
 import android.print.PrintDocumentAdapter;
 import android.print.PrintManager;
 import android.provider.MediaStore;
 import android.provider.Settings;
 import android.util.Base64;
+import android.view.Gravity;
 import android.view.View;
 import android.view.WindowInsets;
 import android.webkit.JavascriptInterface;
@@ -30,7 +40,11 @@ import android.webkit.WebChromeClient;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
+import android.widget.Button;
 import android.widget.FrameLayout;
+import android.widget.ImageView;
+import android.widget.LinearLayout;
+import android.widget.TextView;
 
 import org.json.JSONObject;
 
@@ -56,6 +70,10 @@ import java.util.concurrent.Executors;
 public class MainActivity extends Activity {
     private static final int REQ_FILE = 11;
     private static final int REQ_CAM = 12;
+    private static final int REQ_NOTIF = 13;
+    private static final int REQ_AUTH = 14;
+    /** zámek se znovu zapne po minutě mimo appku */
+    private static final long LOCK_AFTER = 60000;
     /** aktualizace: APK jen z vydání tohoto repa na GitHubu */
     private static final String UPDATE_PREFIX = "https://github.com/michalnet17/krypto-sprava/releases/download/";
     private static final String ACTION_INSTALL = "cz.adadane.app.INSTALL_STATUS";
@@ -67,14 +85,22 @@ public class MainActivity extends Activity {
     private FrameLayout root;
     private WebView printView; // drží se, dokud tisk neskončí
     private ValueCallback<Uri[]> fileCb;
+    private SharedPreferences prefs; // jen pro tenhle telefon (nesynchronizuje se s PC)
+    private View lockView;
+    private boolean locked, autoAsk, asking;
+    private long leftAt, notifAt;
+    private Runnable authOk, authNo;
     private final ExecutorService pool = Executors.newFixedThreadPool(3);
     private final ExecutorService livePool = Executors.newSingleThreadExecutor(); // živé ceny – nečekají ve frontě za stahováním adres
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        prefs = getSharedPreferences("telefon", MODE_PRIVATE);
         root = new FrameLayout(this);
         root.setBackgroundColor(Color.parseColor("#0b0f19"));
+        // jen zkušební sestavení (debug): umožní testu v emulátoru číst obsah appky
+        if ((getApplicationInfo().flags & ApplicationInfo.FLAG_DEBUGGABLE) != 0) WebView.setWebContentsDebuggingEnabled(true);
         web = new WebView(this);
         root.addView(web, new FrameLayout.LayoutParams(-1, -1));
         setContentView(root);
@@ -139,7 +165,129 @@ public class MainActivity extends Activity {
             }
         });
         web.loadUrl("file:///android_asset/web/index.html");
+        recents();
+        if (prefs.getBoolean("lock", false)) lockNow();
         handleInstall(getIntent());
+    }
+
+    /* ---------- zámek appky (otisk, obličej nebo PIN telefonu) ---------- */
+    @Override
+    protected void onStart() {
+        super.onStart();
+        if (!locked && leftAt > 0 && prefs.getBoolean("lock", false) && SystemClock.elapsedRealtime() - leftAt > LOCK_AFTER) lockNow();
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        if (locked && autoAsk && !asking) { autoAsk = false; unlock(); }
+    }
+
+    @Override
+    protected void onStop() {
+        super.onStop();
+        leftAt = SystemClock.elapsedRealtime();
+        if (locked && !asking) autoAsk = true;   // po návratu se zase zeptat samo
+    }
+
+    /** se zapnutým zámkem se v přehledu posledních appek neukáže náhled (Android 13+) */
+    private void recents() {
+        if (Build.VERSION.SDK_INT >= 33) setRecentsScreenshotEnabled(!prefs.getBoolean("lock", false));
+    }
+
+    private void lockNow() {
+        locked = true;
+        autoAsk = true;
+        boolean light = prefs.getBoolean("light", false);
+        float d = getResources().getDisplayMetrics().density;
+        if (lockView != null) root.removeView(lockView);
+        LinearLayout b = new LinearLayout(this);
+        b.setOrientation(LinearLayout.VERTICAL);
+        b.setGravity(Gravity.CENTER);
+        b.setClickable(true);   // dotyky nepustit do appky pod zámkem
+        b.setFocusable(true);
+        b.setBackgroundColor(Color.parseColor(light ? "#f3f5f9" : "#0f1420"));
+        ImageView ic = new ImageView(this);
+        ic.setImageResource(R.mipmap.ic_launcher);
+        b.addView(ic, new LinearLayout.LayoutParams((int) (72 * d), (int) (72 * d)));
+        TextView t = new TextView(this);
+        t.setText("Krypto správa je zamčená");
+        t.setTextSize(17);
+        t.setTextColor(Color.parseColor(light ? "#141a26" : "#e6ebf5"));
+        t.setPadding(0, (int) (16 * d), 0, (int) (20 * d));
+        b.addView(t, new LinearLayout.LayoutParams(-2, -2));
+        Button u = new Button(this);
+        u.setText("Odemknout");
+        u.setAllCaps(false);
+        u.setOnClickListener(v -> { if (!asking) unlock(); });
+        b.addView(u, new LinearLayout.LayoutParams(-2, -2));
+        lockView = b;
+        root.addView(b, new FrameLayout.LayoutParams(-1, -1));
+        web.clearFocus();
+        web.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
+    }
+
+    private void unlock() {
+        auth("Odemknout Krypto správu", () -> {
+            locked = false;
+            if (lockView != null) root.removeView(lockView);
+            lockView = null;
+            web.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_AUTO);
+        }, () -> { });
+    }
+
+    /** ověření přes systém: appka se otisk ani PIN nedozví, jen výsledek */
+    @SuppressWarnings("deprecation")
+    private void auth(String title, Runnable ok, Runnable no) {
+        KeyguardManager km = getSystemService(KeyguardManager.class);
+        if (km == null || !km.isDeviceSecure()) {   // telefon už nemá zámek obrazovky → není čím ověřit
+            prefs.edit().putBoolean("lock", false).apply();
+            recents();
+            ok.run();
+            phoneEvent("Telefon nemá nastavený zámek obrazovky, zámek appky je proto vypnutý.");
+            return;
+        }
+        asking = true;
+        authOk = ok;
+        authNo = no;
+        if (Build.VERSION.SDK_INT >= 29) {
+            BiometricPrompt.Builder b = new BiometricPrompt.Builder(this).setTitle(title);
+            if (Build.VERSION.SDK_INT >= 30) b.setAllowedAuthenticators(BiometricManager.Authenticators.BIOMETRIC_WEAK | BiometricManager.Authenticators.DEVICE_CREDENTIAL);
+            else b.setDeviceCredentialAllowed(true);
+            b.build().authenticate(new CancellationSignal(), getMainExecutor(), new BiometricPrompt.AuthenticationCallback() {
+                @Override
+                public void onAuthenticationSucceeded(BiometricPrompt.AuthenticationResult r) { authDone(true); }
+
+                @Override
+                public void onAuthenticationError(int code, CharSequence msg) { authDone(false); }
+            });
+        } else {
+            Intent it = km.createConfirmDeviceCredentialIntent(title, null);
+            if (it == null) authDone(true);
+            else startActivityForResult(it, REQ_AUTH);
+        }
+    }
+
+    private void authDone(boolean yes) {
+        asking = false;
+        Runnable r = yes ? authOk : authNo;
+        authOk = authNo = null;
+        if (r != null) r.run();
+    }
+
+    /** změna v telefonu (povolení, zámek, widget) → Nastavení v appce se překreslí */
+    private void phoneEvent(String msg) {
+        String js = "window.__phone&&window.__phone(" + JSONObject.quote(msg == null ? "" : msg) + ")";
+        web.post(() -> web.evaluateJavascript(js, null));
+    }
+
+    private boolean canPin() {
+        AppWidgetManager m = getSystemService(AppWidgetManager.class);
+        return m != null && m.isRequestPinAppWidgetSupported();
+    }
+
+    private void openNotifSettings() {
+        try { startActivity(new Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, getPackageName())); } catch (Exception ignored) { }
     }
 
     @Override
@@ -314,6 +462,10 @@ public class MainActivity extends Activity {
 
     @Override
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+        if (requestCode == REQ_AUTH) {
+            authDone(resultCode == RESULT_OK);
+            return;
+        }
         if (requestCode == REQ_FILE && fileCb != null) {
             Uri[] res = null;
             if (resultCode == RESULT_OK && data != null) {
@@ -334,6 +486,13 @@ public class MainActivity extends Activity {
 
     @Override
     public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
+        if (requestCode == REQ_NOTIF) {
+            boolean ok = grantResults.length > 0 && grantResults[0] == PackageManager.PERMISSION_GRANTED;
+            // odmítnuto bez dotazu = Android už se podruhé ptát nesmí → otevřít nastavení telefonu
+            if (!ok && SystemClock.elapsedRealtime() - notifAt < 400) openNotifSettings();
+            phoneEvent("");
+            return;
+        }
         if (requestCode == REQ_CAM && camReq != null) {
             if (grantResults.length > 0 && grantResults[0] == PackageManager.PERMISSION_GRANTED)
                 camReq.grant(new String[]{PermissionRequest.RESOURCE_VIDEO_CAPTURE});
@@ -357,7 +516,8 @@ public class MainActivity extends Activity {
 
     @Override
     public void onBackPressed() {
-        if (web != null && web.canGoBack()) web.goBack();
+        if (locked) moveTaskToBack(true);
+        else if (web != null && web.canGoBack()) web.goBack();
         else super.onBackPressed();
     }
 
@@ -386,6 +546,7 @@ public class MainActivity extends Activity {
         public void setTheme(final String t) {
             runOnUiThread(() -> {
                 boolean light = "light".equals(t);
+                prefs.edit().putBoolean("light", light).apply();
                 int c = Color.parseColor(light ? "#ffffff" : "#0b0f19");
                 root.setBackgroundColor(c);
                 web.setBackgroundColor(Color.parseColor(light ? "#f3f5f9" : "#0f1420"));
@@ -500,6 +661,60 @@ public class MainActivity extends Activity {
             } catch (Exception e) {
                 return "CHYBA: " + e.getMessage();
             }
+        }
+
+        /** co hlídat na pozadí a co ukázat ve widgetu (připraví web/app.js) */
+        @JavascriptInterface
+        public void setWatch(final String json) {
+            pool.submit(() -> {
+                try {
+                    Hlidac.save(MainActivity.this, json);
+                    Hlidac.plan(MainActivity.this);
+                    Widget.refresh(MainActivity.this);
+                } catch (Exception ignored) { }
+            });
+        }
+
+        /** stav telefonu pro Nastavení: povolená upozornění, která už cinkla, zámek a widget */
+        @JavascriptInterface
+        public String phoneInfo() {
+            try {
+                KeyguardManager km = getSystemService(KeyguardManager.class);
+                SharedPreferences h = Hlidac.prefs(MainActivity.this);
+                return new JSONObject().put("notif", Hlidac.allowed(MainActivity.this)).put("fired", Hlidac.obj(h.getString("fired", null)))
+                        .put("run", h.getLong("run", 0)).put("err", h.getString("err", ""))
+                        .put("lock", prefs.getBoolean("lock", false)).put("secure", km != null && km.isDeviceSecure())
+                        .put("widget", Widget.count(MainActivity.this)).put("canPin", canPin()).toString();
+            } catch (Exception e) {
+                return "{}";
+            }
+        }
+
+        @JavascriptInterface
+        public void askNotify() {
+            runOnUiThread(() -> {
+                if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+                    notifAt = SystemClock.elapsedRealtime();
+                    requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, REQ_NOTIF);
+                } else openNotifSettings();
+            });
+        }
+
+        @JavascriptInterface
+        public void setLock(final boolean on) {
+            runOnUiThread(() -> auth(on ? "Zapnout zámek appky" : "Vypnout zámek appky", () -> {
+                KeyguardManager km = getSystemService(KeyguardManager.class);
+                prefs.edit().putBoolean("lock", on && km != null && km.isDeviceSecure()).apply();
+                recents();
+                phoneEvent("");
+            }, () -> phoneEvent("")));
+        }
+
+        @JavascriptInterface
+        public void pinWidget() {
+            runOnUiThread(() -> {
+                if (canPin()) getSystemService(AppWidgetManager.class).requestPinAppWidget(new ComponentName(MainActivity.this, Widget.class), null, null);
+            });
         }
 
         /** aktualizace appky z GitHub vydání (ověření SHA-256 a podpisu, instalaci potvrdí uživatel) */

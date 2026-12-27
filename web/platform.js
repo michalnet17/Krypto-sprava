@@ -67,6 +67,11 @@ const Platform = (() => {
   async function backups() { if (isAndroid) return null; try { const r = await fetch('/api/backups'); return r.ok ? await r.json() : null; } catch (e) { return null; } }
   async function backupGet(name) { const r = await fetch('/api/backups/' + encodeURIComponent(name)); if (!r.ok) throw new Error('zálohu nejde načíst'); return r.json(); }
   async function backupNow() { const r = await fetch('/api/backups/now', { method: 'POST' }); if (!r.ok || !(await r.json()).ok) throw new Error('nepodařilo se uložit současný stav'); }
+  /** telefon: hlídání na pozadí, widget a zámek appky (starší APK to neumí → null) */
+  const A = window.AndroidBridge, phone = isAndroid && typeof A.phoneInfo === 'function' ? {
+    info() { try { return JSON.parse(A.phoneInfo() || '{}'); } catch (e) { return {}; } },
+    watch(o) { A.setWatch(JSON.stringify(o)); }, askNotify() { A.askNotify(); }, setLock(on) { A.setLock(!!on); }, pinWidget() { A.pinWidget(); }
+  } : null;
   async function updatePc() { const r = await fetch('/api/update', { method: 'POST' }); return r.json(); }
-  return { isAndroid, name: isAndroid ? 'Android' : 'PC', http, loadState, saveState, saveFile, ping, printHtml, canSelfUpdate, updateApk, updatePc, backups, backupGet, backupNow };
+  return { isAndroid, name: isAndroid ? 'Android' : 'PC', http, loadState, saveState, saveFile, ping, printHtml, canSelfUpdate, updateApk, updatePc, phone, backups, backupGet, backupNow };
 })();

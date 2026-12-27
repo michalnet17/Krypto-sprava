@@ -1,4 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Krypto správa</string>
+    <string name="w_desc">Hodnota portfolia a ceny mincí</string>
+    <string name="w_open">Otevři appku</string>
 </resources>
