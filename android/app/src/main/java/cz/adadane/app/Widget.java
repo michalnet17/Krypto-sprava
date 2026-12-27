@@ -102,16 +102,18 @@ public class Widget extends AppWidgetProvider {
             v.setTextViewText(R.id.w_chg, was > 0 ? pct(p) + " za 24 h" : any ? "" : "čísla se načtou samy");
             v.setTextColor(R.id.w_chg, was > 0 ? (p > 0.005 ? up : p < -0.005 ? down : mut) : mut);
             JSONArray show = g.optJSONArray("show");
-            int h = m.getAppWidgetOptions(id).getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 120), n = show == null ? 0 : Math.min(3, show.length());
+            Bundle o = m.getAppWidgetOptions(id);
+            int h = o.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 120), w = o.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 250);
+            int n = show == null ? 0 : Math.min(w >= 240 ? 3 : 2, show.length());   // na úzkém widgetu se tři ceny vedle sebe nevejdou
             v.setViewVisibility(R.id.w_rows, n > 0 && h >= 100 ? View.VISIBLE : View.GONE);
             for (int k = 0; k < 3; k++) {
                 JSONObject x = k < n ? cur.optJSONObject(show.optString(k)) : null;
                 double usd = x == null ? 0 : x.optDouble("usd", 0), open = x == null ? 0 : x.optDouble("open", 0), q = open > 0 ? (usd - open) / open * 100 : 0;
-                v.setViewVisibility(ROW[k], usd > 0 ? View.VISIBLE : View.INVISIBLE);
+                v.setViewVisibility(ROW[k], usd > 0 ? View.VISIBLE : k < n ? View.INVISIBLE : View.GONE);
                 if (!(usd > 0)) continue;
                 v.setTextViewText(SYM[k], show.optString(k));
                 v.setTextColor(SYM[k], mut);
-                v.setTextViewText(PRICE[k], Hlidac.price(g, usd));
+                v.setTextViewText(PRICE[k], Hlidac.price(g, usd, w >= 300));
                 v.setTextColor(PRICE[k], fg);
                 v.setTextViewText(CH[k], open > 0 ? pct(q) : "");
                 v.setTextColor(CH[k], q > 0.005 ? up : q < -0.005 ? down : mut);

@@ -183,7 +183,7 @@ public class Hlidac extends JobService {
             double lim = x.optDouble("usd"), now = p == null ? 0 : p.optDouble("usd");
             if (id.isEmpty() || fired.has(id) || !(lim > 0) || !(now > 0)) continue;
             if (x.optBoolean("up") ? now < lim : now > lim) continue;
-            say(c, CH_PRICE, id, x.optString("title"), "Teď " + price(g, now) + ".", null);
+            say(c, CH_PRICE, id, x.optString("title"), "Teď " + price(g, now, true) + ".", null);
             fired.put(id, System.currentTimeMillis());
         }
         // staré záznamy (přes 90 dní) uklidit
@@ -247,9 +247,10 @@ public class Hlidac extends JobService {
         return "$".equals(u) ? "$" + n : n + "\u00a0" + u;
     }
 
-    static String price(JSONObject g, double usd) {
+    static String price(JSONObject g, double usd, boolean withUnit) {
         double v = usd * g.optDouble("mul", 1);
-        return unit(g, num(v, v >= 1000 ? 0 : v >= 1 ? 2 : v >= 0.01 ? 4 : 6));
+        String n = num(v, v >= 1000 ? 0 : v >= 1 ? 2 : v >= 0.01 ? 4 : 6);
+        return withUnit ? unit(g, n) : n;
     }
 
     static JSONObject obj(String s) {

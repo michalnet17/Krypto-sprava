@@ -13,6 +13,7 @@ Přehled kryptoměn, stakingu a **českých daní** na jednom místě – offlin
 - Windows, Linux, macOS a Android
 - **tokeny na sítích** v přehledu: ADA tokeny (vč. časového testu), ETH (ERC-20) a SOL (SPL) se zůstatkem a cenou, filtr podvodných airdropů
 - **synchronizace PC ↔ mobil** přes domácí Wi-Fi (spárování QR kódem, šifrovaně, bez cloudu)
+- **v telefonu** navíc upozornění na cenu a na konec 3 let, widget na plochu a zámek otiskem nebo PINem
 
 ## Stažení
 
@@ -38,6 +39,7 @@ Případně rovnou [Issues → New issue](../../issues/new/choose). Hlášení j
 
 - Všechna data jsou jen ve tvém počítači / telefonu (`data/state.json`). Nic se neodesílá.
 - Appka jen čte veřejná data: Koios (Cardano), mempool.space / blockstream.info (BTC), Blockscout (ETH), Solana RPC, Binance a CoinGecko (ceny), ČNB (kurzy), GitHub (kontrola nové verze).
+- Když v telefonu zapneš upozornění nebo widget, ptá se i na pozadí, ale jen na ceny mincí – adresy ani množství se neposílají.
 - Nikdy nepotřebuje seed ani privátní klíče.
 
 ## Upozornění

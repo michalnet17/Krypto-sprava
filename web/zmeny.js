@@ -2,6 +2,12 @@
    Odtud se bere popis na GitHubu, lišta s aktualizací i historie v Nastavení.
    Formát: "## verze (datum)" a pod tím řádky "- …", srozumitelně pro uživatele, bez zpětných apostrofů. */
 window.ZMENY = `
+## 0.6.17 (27. 12. 2026)
+- Telefon: upozornění na cenu (třeba ADA nad 20 Kč) a na to, že další mince přešly přes 3 roky. Hlídá se i při zavřené appce, asi každou půlhodinu
+- Telefon: widget na plochu s hodnotou portfolia, změnou za 24 h a cenami tří mincí
+- Telefon: zámek appky otiskem, obličejem nebo PINem
+- Všechno najdeš v Nastavení → Upozornění v telefonu a Zámek a widget. Když upozornění nechodí, vypni pro appku v telefonu úsporu baterie
+
 ## 0.6.16 (26. 12. 2026)
 - Graf vývoje hodnoty od prvního nákupu: hodnota a čistý vklad po dnech, za všechny mince i pro každou zvlášť. Najeď myší nebo ťukni a uvidíš čísla pro ten den
 - Kalkulačka prodeje: zadáš množství, den a cenu a uvidíš, jestli to bude bez daně, a kolik nejvýš můžeš prodat bez daně

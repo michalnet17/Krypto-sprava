@@ -1449,19 +1449,19 @@
     document.addEventListener('visibilitychange', () => { if (!state) return; if (document.hidden) pushWatch(0); else readFired(); });
   }
   function phoneCard() {
-    if (!PH && !(state.pair && state.pair.role === 'pc')) return '';   // na PC jen když je spárovaný telefon
-    const A = state.settings.alerts || {}, L = A.price || [], i = PH ? PH.info() : {}, cur = CUR(), syms = alSyms(), sel = syms.includes(ui.alSym) ? ui.alSym : syms[0], days = testDays(), usd = usdOf(sel);
+    if (!PH) return '';   // jen v telefonu; upozornění patří telefonu a s PC se nesynchronizují
+    const A = state.settings.alerts || {}, L = A.price || [], i = PH.info(), cur = CUR(), syms = alSyms(), sel = syms.includes(ui.alSym) ? ui.alSym : syms[0], days = testDays(), usd = usdOf(sel);
     const row = a => `<div class="inc-r"><div class="inc-m"><b class="nomask">${esc(alTitle(a))}</b><div class="small mut">${a.hit ? 'upozorněno ' + new Date(a.hit).toLocaleString('cs-CZ', { day: 'numeric', month: 'numeric', hour: '2-digit', minute: '2-digit' }) : 'hlídám'}</div></div><div class="inc-b">${a.hit ? `<button class="btn sec small" data-alagain="${esc(a.id)}">Hlídat znovu</button>` : ''}<button class="btn sec small" data-aldel="${esc(a.id)}" aria-label="Smazat upozornění">✕</button></div></div>`;
     return `<div class="card" id="alertCard"><h3>Upozornění v telefonu</h3>
-      ${PH && (L.some(a => !a.hit) || A.test) && !i.notif ? '<div class="warnbox">Telefon téhle appce upozornění nepovoluje, takže nic nepřijde. <button class="btn small" id="alPerm">Povolit</button></div>' : ''}
+      ${(L.some(a => !a.hit) || A.test) && !i.notif ? '<div class="warnbox">Telefon téhle appce upozornění nepovoluje, takže nic nepřijde. <button class="btn small" id="alPerm">Povolit</button></div>' : ''}
       <div class="row2"><select id="alSym" aria-label="Mince">${syms.map(x => `<option${x === sel ? ' selected' : ''}>${esc(x)}</option>`).join('')}</select><select id="alDir" aria-label="Směr"><option value="up"${ui.alDir === 'down' ? '' : ' selected'}>nad</option><option value="down"${ui.alDir === 'down' ? ' selected' : ''}>pod</option></select><input type="text" inputmode="decimal" autocomplete="off" id="alVal" value="${esc(ui.alVal || '')}" placeholder="cena v ${CURL[cur]}" aria-label="Cena v ${CURL[cur]}" style="width:110px"><button class="btn small" id="alAdd">Hlídat</button></div>
       <div class="small mut nomask">${usd > 0 ? `${esc(sel)} teď ${PU(usd)}` : ''}</div>${L.map(row).join('')}
       <label class="row"><input type="checkbox" id="alTest" ${A.test ? 'checked' : ''}> <span>Dát vědět, když další mince přejdou přes 3 roky<span class="small mut"><br>${days.length ? `nejbližší ${DK(days[0].day)}: <span class="amt">${testTxt(days[0])}</span>` : 'všechno už je přes 3 roky'}</span></span></label>
-      <p class="small mut">Telefon se dívá asi každou půlhodinu, i když je appka zavřená. Když šetří baterii, může to přijít později. Upozornění na cenu přijde jednou, pak ho jde zapnout znovu.${PH ? '' : ' Nastavíš to i tady, do telefonu se to přenese při synchronizaci.'}</p></div>
-    ${PH ? `<div class="card" id="phoneCard"><h3>Zámek a widget</h3>
+      <p class="small mut">Telefon se dívá asi každou půlhodinu, i když je appka zavřená. Když šetří baterii, může to přijít později. Upozornění na cenu přijde jednou, pak ho jde zapnout znovu.${i.run ? ` Naposledy se díval ${new Date(i.run).toLocaleString('cs-CZ', { day: 'numeric', month: 'numeric', hour: '2-digit', minute: '2-digit' })}${i.err ? ` (${esc(i.err)})` : ''}.` : ''}</p></div>
+    <div class="card" id="phoneCard"><h3>Zámek a widget</h3>
       <label class="row"><input type="checkbox" id="phLock" ${i.lock ? 'checked' : ''} ${i.secure ? '' : 'disabled'}> <span>Odemykat appku otiskem, obličejem nebo PINem telefonu<span class="small mut"><br>${i.secure ? 'Zamkne se po minutě mimo appku.' : 'Nejdřív si v telefonu nastav zámek obrazovky.'}</span></span></label>
       <label class="row"><input type="checkbox" id="phTotal" ${state.settings.widgetTotal !== false ? 'checked' : ''}> <span>Ve widgetu ukazovat hodnotu portfolia<span class="small mut"><br>Jinak jen ceny. Skryje se i okem nahoře.</span></span></label>
-      <div class="row2">${i.canPin ? '<button class="btn sec small" id="phPin">Přidat widget na plochu</button>' : '<span class="small mut">Widget přidáš podržením prstu na ploše → Widgety → Krypto správa.</span>'}</div></div>` : ''}`;
+      <div class="row2">${i.canPin ? '<button class="btn sec small" id="phPin">Přidat widget na plochu</button>' : '<span class="small mut">Widget přidáš podržením prstu na ploše → Widgety → Krypto správa.</span>'}</div></div>`;
   }
 
   /* ---------- exporty CSV ---------- */
@@ -1780,7 +1780,7 @@
       if (!(val > 0) || !mul) return status('Zadej cenu, na kterou mám upozornit.');
       if (usd > 0 && (dir === 'up' ? usd * mul >= val : usd * mul <= val)) return status(`${sym} už teď je ${dir === 'up' ? 'nad' : 'pod'} ${inCur(val, cur)} (${PU(usd)}).`);
       (A.price = A.price || []).push({ id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), sym, dir, val, cur }); ui.alSym = sym; ui.alDir = dir; ui.alVal = '';
-      await save(); render(); status(`Hlídám: ${alTitle(A.price[A.price.length - 1])}.`); if (PH && !PH.info().notif) PH.askNotify(); return;
+      await save(); render(); status(`Hlídám: ${alTitle(A.price[A.price.length - 1])}.`); if (!PH.info().notif) PH.askNotify(); return;
     }
     if (t.dataset && (t.dataset.aldel || t.dataset.alagain)) {
       const A = state.settings.alerts || {}, id = t.dataset.aldel || t.dataset.alagain, a = (A.price || []).find(x => x.id === id); if (!a) return;
@@ -1898,7 +1898,7 @@
     if (t.id === 'simCoin') { ui.simSym = t.value; return render(); }
     if (t.id === 'alSym') { ui.alSym = t.value; ui.alVal = $('#alVal').value; return render(); }
     if (t.id === 'alDir') { ui.alDir = t.value; return; }
-    if (t.id === 'alTest') { (state.settings.alerts = state.settings.alerts || {}).test = t.checked; await save(); render(); if (t.checked && PH && !PH.info().notif) PH.askNotify(); return; }
+    if (t.id === 'alTest') { (state.settings.alerts = state.settings.alerts || {}).test = t.checked; await save(); render(); if (t.checked && !PH.info().notif) PH.askNotify(); return; }
     if (t.id === 'phLock') { PH.setLock(t.checked); return; }   // zapne se až po ověření, pak se Nastavení překreslí
     if (t.id === 'phTotal') { state.settings.widgetTotal = t.checked; await save(); return pushWatch(0); }
     if (t.id === 'onlyTodo') { ui.onlyTodo = t.checked; return render(); }

@@ -235,6 +235,15 @@ check('oko skryje hodnotu i ve widgetu', '••••••' in txt, txt)
 shot('widget-skryty')
 start(3)
 js("document.querySelector('#btnEye').click()")
+time.sleep(1)
+js("document.querySelector('#btnTheme').click()")
+time.sleep(3)
+sh('input', 'keyevent', 'KEYCODE_HOME')
+time.sleep(2)
+shot('widget-svetly')
+check('widget se po odkrytí zase ukáže', any('Kč' in t for t in re.findall(r' text="([^"]+)"', ui())))
+start(3)
+js("document.querySelector('#btnTheme').click()")
 
 # --- zámek appky
 print('   PIN:', sh('locksettings', 'set-pin', '1234'))
@@ -280,9 +289,9 @@ shot('bez-zamku-telefonu')
 
 log = adb('logcat', '-d')
 open(f'{OUT}/logcat.txt', 'w', encoding='utf-8').write(log)
-crash = [l for l in log.splitlines() if 'FATAL EXCEPTION' in l or ('AndroidRuntime' in l and PKG in l) or 'ANR in ' + PKG in l]
+crash = [l for l in log.splitlines() if ('AndroidRuntime' in l and PKG in l) or 'ANR in ' + PKG in l]   # pády jiných programů (uiautomator) nevadí
 check('žádný pád appky', not crash, crash[:4])
-for l in [l for l in log.splitlines() if 'AndroidRuntime' in l and ' E ' in l][:30]:
+for l in [l for l in log.splitlines() if 'AndroidRuntime' in l and ' E ' in l][:30] if crash else []:
     print('   ', l[:300])
 jsx = [l for l in log.splitlines() if 'chromium' in l and 'Uncaught' in l]
 check('žádná chyba JavaScriptu', not jsx, jsx[:3])

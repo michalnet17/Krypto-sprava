@@ -1,7 +1,7 @@
 /* Krypto správa – jádro (čistá logika, bez UI). Běží v prohlížeči i v Node (testy). */
 (function (root) {
   'use strict';
-  const VERSION = '0.6.16';
+  const VERSION = '0.6.17';
   /** osvobození krypta (100 000 Kč ročně a časový test 3 roky) platí pro převody od 15. 2. 2025 – zákon č. 32/2025 Sb., výklad Finanční správy z 4/2026; doba držení před tímto dnem se počítá */
   const TAX_FROM = '2025-02-15';
   const SHELLEY_EPOCH = 208, SHELLEY_START = 1596059091000, EPOCH_MS = 432000000;
