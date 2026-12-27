@@ -3,283 +3,442 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Krypto správa</title>
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=DM+Sans:opsz,wght@9..40,400..800&family=Inter:wght@400;500;600&display=swap">
+<title>Krypto správa: kolik krypta můžeš prodat bez daně</title>
+<meta name="description" content="Appka zdarma pro Windows, Android, Linux a Mac. Sečte krypto z peněženek i burz, hlídá 3 roky držení a limit 100 000 Kč a ukáže, kolik můžeš prodat bez daně.">
+<meta property="og:type" content="website">
+<meta property="og:locale" content="cs_CZ">
+<meta property="og:title" content="Kolik krypta můžeš prodat bez daně?">
+<meta property="og:description" content="Krypto správa to spočítá z tvých peněženek a exportů z burz. Zdarma, bez registrace, data zůstávají u tebe.">
+<meta property="og:url" content="https://michalnet17.github.io/Krypto-sprava/">
+<meta property="og:image" content="https://michalnet17.github.io/Krypto-sprava/img/nahled.jpg">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#F5A524">
+<link rel="icon" href="logo.svg" type="image/svg+xml">
+<link rel="preload" href="fonts/archivo-latin.woff2" as="font" type="font/woff2" crossorigin>
 <style>
-/* VOICE occasion: landing page for a free Czech crypto tax tool, calm and trustworthy
-   IDEA the app itself: its gold "K" coin and its dark portfolio screen
-   PICTURE a large window of the app's portfolio (sample data) with the coin resting on it
-   COLOUR ground warm white / app dark, ink, gold #F5A524 dominant accent, blue support, green/red for gain
-   TYPE DM Sans 800 display + Inter text
-   LAYOUT laptop: title left over CTA, app window right; phone: title, window, buttons */
-:root{color-scheme:light dark;--bg:light-dark(#FBFAF6,#0F1420);--bg2:light-dark(#F3EFE4,#151C2A);--card:light-dark(#FFFFFF,#1A2233);--line:light-dark(#E4DECF,#28324A);--ink:light-dark(#16130C,#EEF1F6);--soft:light-dark(#4A4436,#B4BFD1);--mut:light-dark(#7A7262,#8590A6);--gold:#F5A524;--gold2:light-dark(#9A6200,#F7B84B);--blue:light-dark(#2563EB,#6EA6FA);--ok:light-dark(#11804F,#3DD68C);--bad:light-dark(#C2362F,#F2706B);--app:#0F1420;--appc:#182033;--appl:#27314A}
-:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+@font-face{font-family:Archivo;src:url(fonts/archivo-latin-ext.woff2) format('woff2');font-weight:100 900;font-stretch:62% 125%;font-display:swap;unicode-range:U+0100-02FF}
+@font-face{font-family:Archivo;src:url(fonts/archivo-latin.woff2) format('woff2');font-weight:100 900;font-stretch:62% 125%;font-display:swap;unicode-range:U+0000-00FF,U+2000-22FF}
+
+/* zlatá = mince z loga, inkoust = její „K“, appka = tmavá plocha skutečné appky */
+:root{color-scheme:light dark;--zlata:#F5A524;--inkoust:#1A1405;--appka:#0F1420;--appkaL:#2A3450;
+  --bg:light-dark(#FFFFFF,#0B0F18);--bg2:light-dark(#F1F3F6,#131A28);--ink:light-dark(#17140D,#EEF1F6);--soft:light-dark(#504E48,#B4BDCC);--line:light-dark(#D5D8DE,#2A3450);--odkaz:light-dark(#8A5600,#F7B84B);
+  --kraj:clamp(18px,3.4vw,64px)}
 *{box-sizing:border-box;min-width:0}
-html{scroll-padding-top:72px;scroll-behavior:smooth}
-body{margin:0;background:var(--bg);color:var(--ink);font:16.5px/1.6 Inter,Arial,sans-serif;overflow-x:clip}
-h1,h2,h3{font-family:'DM Sans',Arial,sans-serif;line-height:1.05;letter-spacing:-.02em;margin:0;text-wrap:balance}
-a{color:inherit}
-.wrap{max-width:1240px;margin:0 auto;padding-left:max(5vw,16px);padding-right:max(5vw,16px)}
-.band{padding-block:clamp(44px,6vw,96px)}
-.btn{display:inline-flex;align-items:center;gap:10px;min-height:48px;padding:0 22px;border-radius:12px;font-weight:600;text-decoration:none;border:1px solid var(--line);background:var(--card)}
-.btn.pri{background:var(--gold);border-color:var(--gold);color:#1A1405}
-.btn:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
-@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}html{scroll-behavior:auto}}
+html{scroll-behavior:smooth;scroll-padding-top:76px;-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.55 Archivo,Arial,sans-serif;overflow-x:clip}
+h1,h2,h3,p,ul,ol,dl,dd,figure{margin:0;padding:0}
+h1,h2{font-weight:800;font-stretch:116%;letter-spacing:-.022em;line-height:1;text-wrap:balance}
+h2{font-size:clamp(33px,4.3vw,70px)}
+h3{font-weight:750;font-stretch:108%;font-size:21px;line-height:1.2;letter-spacing:-.01em}
+a{color:inherit;text-underline-offset:.18em;text-decoration-thickness:1.5px}
+button{font:inherit;color:inherit;cursor:pointer}
+:focus-visible{outline:3px solid currentColor;outline-offset:3px;border-radius:4px}
+.nz{white-space:nowrap}
+.w{width:min(1600px,100% - 2*var(--kraj));margin-inline:auto}
+.s{padding-block:clamp(52px,5.6vw,104px)}
+.uvod-s{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:18px clamp(28px,5vw,90px);align-items:end}
+.uvod-s p{color:var(--soft);font-size:clamp(17px,1.25vw,20px);max-width:36em}
+.t{display:inline-flex;align-items:center;justify-content:center;min-height:52px;padding:0 20px;border-radius:10px;border:2px solid var(--inkoust);font-weight:700;font-size:17px;text-decoration:none;text-align:center;line-height:1.15}
+.t.plne{background:var(--inkoust);color:#fff}
+@media(hover:hover){.t:hover{background:#fff;color:var(--inkoust);border-color:#fff}}
+@media(max-width:900px){.uvod-s{grid-template-columns:1fr}}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}html{scroll-behavior:auto}}
+
+/* lišta */
+.lista{position:sticky;top:0;z-index:20;background:var(--zlata);color:var(--inkoust)}
+.lista .w{display:flex;align-items:center;gap:clamp(14px,2vw,34px);min-height:66px}
+.znacka{display:flex;align-items:center;gap:11px;font-weight:800;font-stretch:112%;font-size:19px;letter-spacing:-.01em;text-decoration:none;margin-right:auto;white-space:nowrap}
+.znacka img{width:36px;height:36px;display:block}
+.lista nav{display:flex;gap:clamp(14px,1.7vw,30px)}
+.lista nav a{text-decoration:none;font-weight:550;font-size:16px;padding:8px 0}
+.lista nav a:hover{text-decoration:underline}
+.lista .t{min-height:42px;padding:0 18px;font-size:16px}
+@media(max-width:1020px){.lista nav{display:none}}
+
+/* úvod: osa tří let */
+.hero{background:var(--zlata);color:var(--inkoust);padding-block:clamp(20px,2.6vw,46px) clamp(40px,4vw,68px);overflow-x:clip}
+.hero .nad{display:grid;grid-template-columns:minmax(0,1.72fr) minmax(0,1fr);gap:26px clamp(28px,5vw,90px);align-items:end}
+.hero h1{font-size:clamp(43px,5.9vw,104px);line-height:.95;font-stretch:118%;letter-spacing:-.03em}
+.hero .lead{font-size:clamp(17px,1.35vw,21px);line-height:1.45;font-weight:500;max-width:34em}
+.tl{display:flex;flex-wrap:wrap;gap:12px;margin-top:22px}
+.pozn{margin-top:14px;font-size:15px;font-weight:500}
+.test{margin-top:clamp(32px,2.9vw,52px)}
+.test label{display:block;font-weight:750;font-size:clamp(17px,1.4vw,22px);line-height:24px}
+.osa{--u:1px;position:relative;margin-top:12px;height:clamp(150px,15.4vw,232px)}
+.pas{position:absolute;inset:0;border-radius:14px;background:color-mix(in srgb,var(--inkoust) 10%,var(--zlata));overflow:hidden}
+.pas i{position:absolute;top:0;bottom:0;left:calc(var(--x)*1%);width:1.5px;background:color-mix(in srgb,var(--inkoust) 16%,transparent)}
+.pas span{position:absolute;bottom:14px;font-weight:700;font-size:clamp(14px,1.25vw,20px);line-height:1.15;white-space:nowrap}
+.pas em{font-style:normal}
+.pas .volne{right:calc(100% - var(--a)*1% + 16px)}
+.pas .mlade{left:calc(var(--a)*1% + 16px)}
+.pas b{position:absolute;left:calc(var(--x)*1%);top:calc(var(--y)*1%);width:calc(var(--d)*var(--u));aspect-ratio:1;translate:-50% -50%;border-radius:50%;display:grid;place-items:center;font-weight:800;font-stretch:96%;font-size:calc(var(--d)*var(--u)*.27);letter-spacing:-.02em;white-space:nowrap;background:var(--inkoust);color:var(--zlata);box-shadow:inset 0 0 0 calc(var(--d)*var(--u)*.07) var(--inkoust),inset 0 0 0 calc(var(--d)*var(--u)*.07 + 1.5px) var(--zlata)}
+.pas.tma{background:var(--inkoust);color:var(--zlata);clip-path:inset(0 calc(100% - var(--b)*1%) 0 calc(var(--a)*1%) round 14px 0 0 14px)}
+.pas.tma i{background:color-mix(in srgb,var(--zlata) 22%,transparent)}
+.pas.tma b{background:var(--zlata);color:var(--inkoust);box-shadow:inset 0 0 0 calc(var(--d)*var(--u)*.07) var(--zlata),inset 0 0 0 calc(var(--d)*var(--u)*.07 + 1.5px) var(--inkoust)}
+.den{position:absolute;left:calc(var(--b)*1%);top:-34px;bottom:0;width:4px;translate:-50% 0;background:var(--inkoust);border-radius:2px;pointer-events:none}
+.den span{position:absolute;right:14px;top:0;font-weight:800;font-size:clamp(17px,1.5vw,24px);line-height:1;white-space:nowrap;font-variant-numeric:tabular-nums}
+.den svg{position:absolute;left:50%;bottom:calc(50% - 40px);width:52px;height:52px;translate:-50% 0;filter:drop-shadow(0 3px 8px rgba(26,20,5,.35))}
+.osa input{position:absolute;top:-34px;bottom:0;height:calc(100% + 34px);margin:0;opacity:0;cursor:ew-resize;touch-action:pan-y;-webkit-appearance:none;appearance:none}
+.osa input::-webkit-slider-thumb{-webkit-appearance:none;width:52px;height:300px}
+.osa input::-moz-range-thumb{width:52px;height:300px;border:0}
+.osa input:focus-visible+.den svg{outline:3px solid var(--inkoust);outline-offset:3px;border-radius:50%}
+.roky{position:relative;height:24px;margin-top:8px;font-size:15px;font-weight:600}
+.roky span{position:absolute;left:calc(var(--x)*1%)}
+.vysl{display:grid;grid-template-columns:minmax(0,1.72fr) minmax(0,1fr);gap:10px clamp(28px,5vw,90px);align-items:start;margin-top:clamp(16px,1.6vw,26px)}
+.vysl output{display:block;font-weight:750;font-stretch:108%;font-size:clamp(22px,2.35vw,38px);line-height:1.16;letter-spacing:-.015em;text-wrap:pretty}
+.vysl output span{display:block;font-weight:500}
+.vysl p{font-size:15.5px;line-height:1.45;font-weight:500;max-width:36em}
+@media(max-width:900px){.hero .nad,.vysl{grid-template-columns:1fr}.osa{--u:.72px}}
+@media(max-width:560px){.osa{--u:.52px;height:168px;margin-top:42px}.pas b{top:calc(var(--ym)*1%);font-size:calc(var(--d)*var(--u)*.33)}.den svg{width:44px;height:44px;bottom:calc(50% - 36px)}.roky{font-size:13px}.roky span:nth-child(even){display:none}.pas .volne{right:calc(100% - var(--a)*1% + 9px)}.pas .mlade{left:calc(var(--a)*1% + 9px)}.pas .dl{display:none}.tl .t{flex:1 1 100%}}
+
+/* ukázka */
+.uk{background:var(--appka);color:#EEF1F6;color-scheme:dark}
+.uk .uvod-s p{color:#B4BDCC}
+.zal{display:flex;flex-wrap:wrap;gap:8px;margin-top:clamp(28px,3vw,46px)}
+.zal button{min-height:46px;padding:0 18px;border-radius:9px;border:0;background:#1D2640;color:#D5DBE6;font-weight:600;font-size:16.5px}
+.zal button[aria-selected=true]{background:var(--zlata);color:var(--inkoust);font-weight:700}
+@media(hover:hover){.zal button:not([aria-selected=true]):hover{background:#2A3658;color:#fff}}
+.okno{position:relative;margin-top:16px;border:1px solid var(--appkaL);border-radius:12px;overflow:hidden;background:#0B0E17;aspect-ratio:1360/820;max-height:clamp(560px,100vh - 172px,980px);width:100%}
+.okno img,.okno iframe{position:absolute;inset:0;width:100%;height:100%;border:0;display:block;object-fit:cover;object-position:0 0}
+.okno figure{display:none}.okno figure.on{display:block}
+.okno figcaption{display:none}
+.hrat{position:absolute;left:50%;bottom:clamp(18px,3.4vw,54px);translate:-50% 0;display:flex;align-items:center;gap:12px;min-height:60px;padding:0 28px;border:0;border-radius:12px;background:var(--zlata);color:var(--inkoust);font-weight:800;font-stretch:108%;font-size:20px;box-shadow:0 10px 40px rgba(0,0,0,.55)}
+.hrat svg{width:20px;height:20px}
+@media(hover:hover){.hrat:hover{background:#fff}}
+.zive .hrat,.zive figure.on{display:none}
+.pod{display:flex;justify-content:space-between;gap:8px 30px;flex-wrap:wrap;margin-top:16px;color:#B4BDCC;font-size:17px}
+.pod span{max-width:52em}.pod a{color:#F7B84B;white-space:nowrap}
+.jenmob{display:none}
+@media(max-width:820px){
+  .zal,.hrat,.pod{display:none}
+  .okno{aspect-ratio:auto;max-height:none;overflow:auto visible;scroll-snap-type:x mandatory;display:flex;gap:16px;border:0;border-radius:0;background:none;width:auto;margin:30px calc(-1*var(--kraj)) 0;padding:0 var(--kraj) 6px;scroll-padding-inline:var(--kraj);scrollbar-width:none}
+  .okno::-webkit-scrollbar{display:none}
+  .okno figure,.okno figure.on{display:block;flex:0 0 min(76vw,330px);scroll-snap-align:start}.okno figure:nth-of-type(n+5){display:none}
+  .okno img{position:static;height:auto;aspect-ratio:390/760;border-radius:22px;border:1px solid var(--appkaL)}
+  .okno figcaption{display:block;margin-top:14px;font-size:16px;line-height:1.45;color:#B4BDCC}
+  .okno figcaption b{display:block;color:#fff;font-size:19px;font-stretch:108%;margin-bottom:3px}
+  .jenmob{display:flex;margin-top:26px;background:var(--zlata);border-color:var(--zlata);color:var(--inkoust)}
+}
+
+/* telefon */
+.tel{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:clamp(20px,3vw,56px);margin-top:clamp(34px,4vw,66px)}
+.ph{container-type:inline-size;position:relative;aspect-ratio:9/18.4;border-radius:12.4%/6.1%;background:#07090F;padding:2.9%;box-shadow:0 0 0 1.5px light-dark(#07090F,#3A4668),0 34px 50px -34px rgba(10,14,25,.6);max-width:340px;margin-inline:auto;width:100%}
+.ph>div{position:relative;height:100%;border-radius:10%/4.9%;overflow:hidden}
+.appka{background:#0B0E17;color:#fff;padding-top:11cqw}.appka img{display:block;width:100%;height:auto}
+.tel figcaption{margin:22px auto 0;max-width:340px;color:var(--soft);font-size:16.5px;line-height:1.45}
+.tel figcaption h3{color:var(--ink);margin-bottom:5px}
+.cas{position:absolute;inset:3.4cqw 8cqw auto;display:flex;justify-content:space-between;font-size:4cqw;font-weight:650}
+.plocha{background:var(--zlata);color:var(--inkoust)}
+.plocha::before{content:'';position:absolute;width:150cqw;aspect-ratio:1;border-radius:50%;left:-62cqw;bottom:-60cqw;background:#E8940F}
+.wid{position:absolute;inset:16cqw 6cqw auto;border-radius:6.5cqw;background:#182033;color:#EEF1F6;padding:5cqw 5.4cqw;font-size:4cqw;line-height:1.35;box-shadow:0 3cqw 8cqw -3cqw rgba(26,20,5,.55)}
+.wid div{display:flex;justify-content:space-between;color:#AEB8CB}
+.wid strong{display:block;font-size:9.4cqw;line-height:1.2;font-weight:800;margin-top:1.4cqw;letter-spacing:-.02em}
+.wid .r{margin-top:3.6cqw;gap:2cqw}
+.wid .r span{color:#AEB8CB;font-size:3.7cqw}.wid .r b{display:block;color:#fff;font-size:4.1cqw;white-space:nowrap}
+.up{color:#3DD68C}
+.ikony{position:absolute;inset:auto 9cqw 11cqw;display:grid;grid-template-columns:repeat(4,15.6cqw);justify-content:space-between;gap:8cqw 0}
+.ikony *{width:15.6cqw;height:15.6cqw;border-radius:50%;background:rgba(26,20,5,.2)}
+.ikony img{background:none;border-radius:4.4cqw}
+.zamek{background:linear-gradient(#24365F,#101728);color:#fff;text-align:center}
+.zamek .hod{position:absolute;inset:17cqw 0 auto;font-size:25cqw;font-weight:300;line-height:1;letter-spacing:-.04em}
+.zamek .dat{position:absolute;inset:44cqw 0 auto;font-size:4.6cqw;color:#D5DBE6}
+.ozn{position:absolute;inset:58cqw 5cqw auto;display:grid;gap:3cqw;text-align:left}
+.ozn div{background:#F3F4F8;color:#1B1E27;border-radius:6.4cqw;padding:4cqw 4.6cqw;font-size:4.25cqw;line-height:1.34}
+.ozn small{display:flex;align-items:center;gap:2cqw;font-size:3.6cqw;color:#5A6072;margin-bottom:1.4cqw}
+.ozn small img{width:5.6cqw;height:5.6cqw;border-radius:1.6cqw}
+.ozn b{display:block}
+.zavr{background:var(--appka);color:#EEF1F6;text-align:center;font-size:5cqw}
+.zavr>img{position:absolute;left:50%;top:33cqw;width:25cqw;height:25cqw;translate:-50% 0}
+.zavr>b{position:absolute;inset:66cqw 0 auto;font-weight:500}
+.otisk{position:absolute;inset:auto 3cqw 3cqw;border-radius:8cqw;background:#232C44;padding:8cqw 6cqw 9cqw;font-size:4.3cqw;color:#C3CBDB}
+.otisk strong{display:block;color:#fff;font-size:6.2cqw;font-weight:700;margin-bottom:1cqw}
+.otisk svg{display:block;width:24cqw;height:24cqw;margin:7cqw auto 0;color:var(--zlata)}
+@media(max-width:1020px){.tel{grid-template-columns:repeat(4,min(66vw,280px));overflow-x:auto;scroll-snap-type:x mandatory;margin-inline:calc(-1*var(--kraj));padding:2px var(--kraj) 10px;scroll-padding-inline:var(--kraj);scrollbar-width:none}.tel::-webkit-scrollbar{display:none}.tel figure{scroll-snap-align:start}.tel figure:first-child{order:9}}
+
+/* co umí */
+.umi{border-top:1px solid var(--line)}
+.sl{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:0 clamp(24px,3vw,56px);margin-top:clamp(30px,3.2vw,52px)}
+.sl>div{display:grid;grid-row:span 6;grid-template-rows:subgrid}.sl ul{display:grid;grid-row:2/-1;grid-template-rows:subgrid}
+.sl h3{font-size:clamp(22px,1.7vw,27px);padding-bottom:16px;border-bottom:4px solid var(--zlata)}
+.sl li{list-style:none;padding:13px 0 14px;border-bottom:1px solid var(--line);color:var(--soft);font-size:16px;line-height:1.42;text-wrap:pretty}
+.sl li b{display:block;color:var(--ink);font-size:17px;font-weight:700}
+@media(max-width:1080px){.sl{grid-template-columns:repeat(2,minmax(0,1fr))}.sl>div:nth-child(n+3){margin-top:44px}}
+@media(max-width:620px){.sl{grid-template-columns:1fr}.sl>div:nth-child(n+2){margin-top:40px}}
+
+/* mince a burzy */
+.min{background:var(--bg2)}
+.rd{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:0 clamp(28px,4vw,76px);margin-top:clamp(28px,3vw,48px)}
+.rd>div{display:grid;grid-row:span 3;grid-template-rows:subgrid;align-content:start}
+.rd h3{font-size:clamp(22px,1.7vw,27px)}
+.rd p{margin-top:6px;color:var(--soft);max-width:30em;text-wrap:pretty}
+.ik{list-style:none;display:grid;grid-template-columns:repeat(4,max-content);align-content:start;gap:18px clamp(16px,2vw,36px);margin-top:22px;font-weight:700;font-size:16px}
+.ik li{display:grid;justify-items:center;gap:7px;min-width:50px}
+.ik img,.ik i{width:clamp(48px,3.9vw,64px);height:clamp(48px,3.9vw,64px);border-radius:50%;display:block}
+.ik i{display:grid;place-items:center;border:2.5px dashed currentColor;font:400 34px/1 Archivo,Arial,sans-serif}
+.bur{list-style:none;columns:2;column-gap:24px;margin-top:20px;font-weight:750;font-stretch:108%;font-size:clamp(20px,1.65vw,27px);line-height:1.62}
+@media(max-width:1000px){.rd{grid-template-columns:1fr}.rd>div:nth-child(n+2){margin-top:44px}}
+
+/* soukromí */
+.tri{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:34px clamp(28px,4vw,76px);margin-top:clamp(32px,3.8vw,60px)}
+.tri h3{font-size:clamp(23px,2vw,32px);padding-top:18px;border-top:4px solid var(--ink)}
+.tri p{margin-top:12px;color:var(--soft);font-size:17.5px}
+.tri p+p{margin-top:10px}
+@media(max-width:900px){.tri{grid-template-columns:1fr}}
+
+/* stáhnout */
+.sta{background:var(--zlata);color:var(--inkoust)}
+.sta .uvod-s p{color:inherit;font-weight:500}
+.vz{margin-top:clamp(28px,3.4vw,54px);list-style:none}
+.vz li{display:grid;grid-template-columns:minmax(0,.62fr) minmax(0,1.7fr) 92px 190px;gap:8px 28px;align-items:center;padding-block:18px;border-top:2px solid var(--inkoust)}
+.vz li:last-child{border-bottom:2px solid var(--inkoust)}
+.vz b{font-size:clamp(25px,2.3vw,37px);font-weight:800;font-stretch:112%;letter-spacing:-.02em;line-height:1.05}
+.vz p{font-weight:500}
+.vz small{font-size:16px;font-weight:600;font-variant-numeric:tabular-nums}
+.vz .tvuj{order:-1}
+.vz .tvuj .t{background:var(--inkoust);color:#fff}
+.vz .tvuj .t:hover{background:#fff;color:var(--inkoust)}
+.pod2{margin-top:20px;font-weight:500;max-width:62em}
+.kroky{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:30px clamp(24px,3vw,56px);margin-top:clamp(44px,5vw,84px);list-style:none;counter-reset:k}
+.kroky li{counter-increment:k;font-weight:500;line-height:1.45}
+.kroky li::before{content:counter(k);display:block;font-weight:800;font-stretch:120%;font-size:clamp(48px,5vw,84px);line-height:.9;letter-spacing:-.04em;margin-bottom:12px}
+.kroky h3{margin-bottom:5px}
+@media(max-width:820px){.vz li{grid-template-columns:minmax(0,1fr) auto}.vz p{grid-column:1/-1;order:2}.vz .t{grid-column:1/-1;order:3}.kroky{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:480px){.kroky{grid-template-columns:1fr}.kroky li{display:grid;grid-template-columns:62px minmax(0,1fr)}.kroky li::before{grid-row:1/3;margin:0}}
+
+/* otázky */
+.qa{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 clamp(28px,5vw,90px);align-items:start;margin-top:clamp(26px,2.8vw,46px)}
+.qa details{border-top:1.5px solid var(--line);padding:4px 0}
+.qa summary{list-style:none;cursor:pointer;display:flex;justify-content:space-between;gap:20px;align-items:center;min-height:58px;font-weight:700;font-size:19px;line-height:1.25;padding:8px 0}
+.qa summary::-webkit-details-marker{display:none}
+.qa summary::after{content:'';flex:none;width:15px;height:15px;background:linear-gradient(currentColor 0 0) center/100% 2.5px no-repeat,linear-gradient(currentColor 0 0) center/2.5px 100% no-repeat}
+.qa details[open] summary::after{background:linear-gradient(currentColor 0 0) center/100% 2.5px no-repeat}
+.qa p{color:var(--soft);padding:0 34px 18px 0;max-width:44em}
+@media(max-width:820px){.qa{grid-template-columns:1fr}}
+
+footer{background:var(--appka);color:#B4BDCC;padding-block:42px 48px;font-size:16px;color-scheme:dark}
+footer .w{display:flex;flex-wrap:wrap;gap:16px 40px;align-items:center;justify-content:space-between}
+footer .znacka{color:#fff}
+footer ul{list-style:none;display:flex;flex-wrap:wrap;gap:8px 26px}
+footer p{flex-basis:100%;font-size:15px;color:#8E99AE}
 </style>
 </head>
 <body>
 
-<style>
-.nav{position:sticky;top:0;z-index:5;background:color-mix(in srgb,var(--bg) 88%,transparent);backdrop-filter:blur(8px);border-bottom:1px solid var(--line)}
-.nav .wrap{display:flex;align-items:center;gap:20px;min-height:64px;flex-wrap:wrap}
-.brand{display:flex;align-items:center;gap:10px;font:800 19px 'DM Sans',Arial,sans-serif;text-decoration:none;margin-right:auto}
-.brand svg{width:30px;height:30px}
-.links{display:flex;gap:18px;flex-wrap:wrap;font-size:15px}
-.links a{text-decoration:none;color:var(--soft)}
-.links a:hover{color:var(--ink)}
-@media(max-width:700px){.links{display:none}}
-</style>
-<header class="nav"><div class="wrap">
-<a class="brand" href="#top"><svg viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="46" fill="#F5A524"/><path d="M38 28v44M38 50l20-22M44 44l16 28" stroke="#1A1405" stroke-width="8" stroke-linecap="round" stroke-linejoin="round" fill="none"/></svg>Krypto správa</a>
-<nav class="links" aria-label="Sekce"><a href="#ukazky">Ukázky</a><a href="#umi">Co umí</a><a href="#soukromi">Soukromí</a><a href="#stahnout">Stáhnout</a><a href="#start">Jak začít</a><a href="#otazky">Otázky</a><a href="prezentace.html">Prezentace</a></nav>
-<a class="btn" href="https://github.com/michalnet17/krypto-sprava">GitHub</a>
+<header class="lista"><div class="w">
+<a class="znacka" href="#uvod"><img src="logo.svg" alt="" width="36" height="36">Krypto správa</a>
+<nav aria-label="Části stránky"><a href="#ukazky">Vyzkoušet</a><a href="#telefon">V&nbsp;telefonu</a><a href="#umi">Co umí</a><a href="#soukromi">Soukromí</a><a href="#otazky">Otázky</a><a href="https://github.com/michalnet17/Krypto-sprava">GitHub</a></nav>
+<a class="t plne" href="#stahnout">Stáhnout</a>
 </div></header>
 
-<style>
-.hero{background:linear-gradient(180deg,var(--bg2),var(--bg));border-bottom:1px solid var(--line)}
-.hero .wrap{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.1fr);gap:clamp(24px,4vw,56px);align-items:center;padding-block:clamp(40px,6vw,88px)}
-.hero h1{font-size:clamp(40px,4.4vw,60px);font-weight:800}
-.hero .lead{font-size:clamp(17px,1.6vw,20px);color:var(--soft);margin:20px 0 28px;max-width:34em}
-.cta{display:flex;gap:12px;flex-wrap:wrap}
-.facts{display:flex;gap:10px 22px;flex-wrap:wrap;margin-top:26px;font-size:14.5px;color:var(--mut)}
-.facts b{color:var(--ink);font-weight:600}
-.shot{position:relative}
-.win{background:var(--app);color:#E9EDF4;border-radius:16px;border:1px solid #2B3550;box-shadow:0 30px 60px -30px rgba(10,14,25,.55);overflow:hidden;font-size:13px}
-.win .bar{display:flex;align-items:center;gap:8px;padding:10px 14px;background:#141B2B;border-bottom:1px solid #232C42}
-.win .bar i{width:10px;height:10px;border-radius:50%;background:#2E3850;display:block}
-.win .bar span{margin-left:8px;color:#8E99AE;font-size:12px}
-.win .in{padding:14px}
-.k4{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
-.k4 div{background:var(--appc);border:1px solid var(--appl);border-radius:10px;padding:9px 10px}
-.k4 small{display:block;color:#8E99AE;font-size:10.5px;text-transform:uppercase;letter-spacing:.04em}
-.k4 b{font:800 clamp(14px,1.5vw,19px) 'DM Sans',Arial,sans-serif;white-space:nowrap}
-.tbl{width:100%;border-collapse:collapse;margin-top:12px;background:var(--appc);border:1px solid var(--appl);border-radius:10px;overflow:hidden}
-.tbl th{color:#8E99AE;font-weight:500;text-align:right;padding:8px 10px;border-bottom:1px solid var(--appl);font-size:11.5px}
-.tbl td{padding:9px 10px;border-bottom:1px solid #222B40;text-align:right;white-space:nowrap}
-.tbl th:first-child,.tbl td:first-child{text-align:left}
-.tbl tr:last-child td{border-bottom:0}
-.share{display:inline-block;width:42px;height:5px;border-radius:3px;background:#2B3550;vertical-align:middle;margin-right:6px;overflow:hidden}
-.share i{display:block;height:100%;background:#5B9BF8}
-.up{color:#3DD68C}.dn{color:#F2706B}
-.coin{position:absolute;width:clamp(76px,8vw,104px);right:-22px;top:-74px;filter:drop-shadow(0 14px 18px rgba(0,0,0,.28));animation:float 5s ease-in-out infinite}
-@keyframes float{50%{transform:translateY(-8px) rotate(-4deg)}}
-.sample{font-size:13px;color:var(--mut);margin-top:10px}
-@media(max-width:900px){.hero .wrap{grid-template-columns:1fr}.shot{margin-top:40px}.coin{right:-4px;top:-62px}}
-@media(max-width:560px){.k4{grid-template-columns:repeat(2,minmax(0,1fr))}.tbl .hm{display:none}}
-</style>
-<section class="hero" id="top"><div class="wrap">
+<main>
+<section class="hero" id="uvod"><div class="w">
+<div class="nad">
+<h1>Kolik krypta můžeš prodat bez daně?</h1>
 <div>
-<h1>Krypto, staking a daně na jednom místě</h1>
-<p class="lead">Krypto správa sečte tvoje mince z blockchainu i z burz, ukáže zisk, odměny ze stakingu a hlavně to, co je po 3 letech osvobozené od daně a kolik můžeš letos prodat do limitu 100 000 Kč.</p>
-<div class="cta"><a class="btn pri" href="https://github.com/michalnet17/krypto-sprava/releases/latest">Stáhnout zdarma</a><a class="btn" href="https://github.com/michalnet17/krypto-sprava">Zdrojový kód na GitHubu</a></div>
-<div class="facts"><span><b>Zdarma</b>, licence MIT</span><span>Běží <b>offline</b> u tebe</span><span>Windows · Linux · Mac · Android</span></div>
+<p class="lead">Krypto správa sečte mince z&nbsp;peněženek i&nbsp;burz, hlídá 3&nbsp;roky držení a&nbsp;limit 100&nbsp;000&nbsp;Kč a&nbsp;řekne ti přesné číslo. K&nbsp;tomu hodnotu, zisk a&nbsp;odměny ze stakingu.</p>
+<div class="tl"><a class="t plne" id="hlavni" href="#stahnout">Stáhnout zdarma</a><a class="t" id="zkusit" href="#ukazky">Vyzkoušet v&nbsp;prohlížeči</a></div>
+<p class="pozn">Bez registrace. Pro Windows, Android, Linux a&nbsp;Mac.</p>
 </div>
-<div class="shot">
-<svg class="coin" viewBox="0 0 100 100" aria-hidden="true"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#FFD271"/><stop offset="1" stop-color="#E08E0B"/></linearGradient></defs><circle cx="50" cy="52" r="46" fill="#B56D00"/><circle cx="50" cy="48" r="46" fill="url(#g)"/><circle cx="50" cy="48" r="37" fill="none" stroke="#1A1405" stroke-opacity=".22" stroke-width="2"/><path d="M38 26v44M38 48l20-22M44 42l16 28" stroke="#1A1405" stroke-width="7.5" stroke-linecap="round" stroke-linejoin="round" fill="none"/><path d="M20 30a36 36 0 0 1 22-16" stroke="#FFF3D6" stroke-width="3" stroke-linecap="round" fill="none" opacity=".7"/></svg>
-<div class="win" role="img" aria-label="Ukázka obrazovky Všechny mince s vymyšlenými daty: hodnota 186 250 Kč, zisk 34 120 Kč, čistý vklad 152 130 Kč">
-<div class="bar"><i></i><i></i><i></i><span>Krypto správa · Všechny mince</span></div>
-<div class="in">
-<div class="k4"><div><small>Hodnota</small><b>186 250 Kč</b></div><div><small>Zisk</small><b class="up">+34 120 Kč</b></div><div><small>Čistý vklad</small><b>152 130 Kč</b></div><div><small>Letos do limitu</small><b class="up">82 500 Kč</b></div></div>
-<table class="tbl"><tr><th>Mince</th><th class="hm">Množství</th><th>Hodnota</th><th class="hm">Podíl</th><th>Zisk</th><th class="hm">&gt; 3 roky</th></tr>
-<tr><td><b>BTC</b></td><td class="hm">0,05</td><td>100 000 Kč</td><td class="hm"><span class="share"><i style="width:54%"></i></span>53,7 %</td><td class="up">+58 %</td><td class="hm">0,04</td></tr>
-<tr><td><b>ADA</b></td><td class="hm">4 200</td><td>60 900 Kč</td><td class="hm"><span class="share"><i style="width:33%"></i></span>32,7 %</td><td class="dn">−8 %</td><td class="hm">3 100</td></tr>
-<tr><td><b>SOL</b></td><td class="hm">6,5</td><td>25 350 Kč</td><td class="hm"><span class="share"><i style="width:14%"></i></span>13,6 %</td><td class="up">+12 %</td><td class="hm">1,2</td></tr>
-</table>
-</div></div>
-<p class="sample">Ukázka s vymyšlenými čísly.</p>
+</div>
+<div class="test">
+<label for="den">Posuň den prodeje</label>
+<div class="osa" id="osa">
+<div class="pas"></div>
+<div class="pas tma" aria-hidden="true"></div>
+<input type="range" id="den" step="1">
+<div class="den"><span id="datum"></span><svg viewBox="0 0 52 52" aria-hidden="true"><circle cx="26" cy="26" r="25" fill="#fff"/><path d="M20 17l-9 9 9 9M32 17l9 9-9 9" fill="none" stroke="#1A1405" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
+</div>
+<div class="roky" id="roky" aria-hidden="true"></div>
+<div class="vysl"><output id="vysl" for="den"></output><p>Nákupy na ose jsou vymyšlené. I&nbsp;mladší mince jdou prodat bez daně, když za celý rok neprodáš krypto za víc než 100&nbsp;000&nbsp;Kč. Obojí appka počítá za tebe.</p></div>
 </div>
 </div></section>
 
-<style>
-.gal{background:#0F1420;color:#EEF1F6}
-.gal h2{color:#EEF1F6}
-.sec.gal .sub{color:#B4BFD1}
-.shots{display:grid;grid-template-columns:minmax(0,2.2fr) minmax(0,1fr);gap:18px;margin-top:34px}
-.shots figure{margin:0;background:#182033;border:1px solid #2B3550;border-radius:14px;overflow:hidden;display:flex;flex-direction:column}
-.shots img{display:block;width:100%;height:auto}
-.shots .tall{position:relative;min-height:0}
-.shots .tall img{position:absolute;inset:0 0 auto 0;height:calc(100% - 48px);object-fit:cover;object-position:top}
-.shots .tall figcaption{margin-top:auto;position:relative;background:#182033}
-.shots figcaption{padding:12px 16px;font-size:14.5px;color:#B4BFD1;border-top:1px solid #2B3550}
-.shots figcaption b{color:#EEF1F6;font-weight:600}
-.row2s{grid-column:1 / -1;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px}
-.gal .sample{color:#8590A6}
-.gal a{color:#F7B84B}
-@media(max-width:800px){.shots{grid-template-columns:1fr}.row2s{grid-template-columns:1fr}.shots .tall img{position:static;height:auto;max-height:640px}}
-</style>
-<section class="band sec gal" id="ukazky"><div class="wrap">
-<h2>Jak to vypadá</h2>
-<p class="sub">Skutečné obrazovky appky, naplněné ukázkovým exportem z burzy. <a href="prezentace.html">Projít prezentaci</a></p>
-<div class="shots">
-<figure><img src="img/pc-prehled.jpg" alt="Přehled všech mincí na PC: dlaždice s hodnotou, ziskem a limitem, tabulka mincí, grafy a příjmy po letech" loading="lazy" width="1895" height="1060"><figcaption><b>Všechny mince na PC.</b> Hodnota, zisk, čistý vklad, časový test a limit na jedné obrazovce.</figcaption></figure>
-<figure class="tall"><img src="img/mobil.jpg" alt="Přehled mincí v mobilu: karty ADA, BTC a SOL s hodnotou a ziskem" loading="lazy" width="780" height="1688"><figcaption><b>Mobil.</b> Stejná data, karty místo tabulky.</figcaption></figure>
-<div class="row2s">
-<figure><img src="img/pc-ada.jpg" alt="Detail ADA: kde mince jsou, časový test, zisk a kolik jde letos prodat bez daně" loading="lazy" width="2000" height="1250"><figcaption><b>Detail mince.</b> Kolik je osvobozeno, kolik jde letos prodat bez daně a kdy se uvolní další.</figcaption></figure>
-<figure><img src="img/pc-dane.jpg" alt="Záložka Daně: souhrn po letech s limitem 100 000 Kč a prodeje metodou FIFO" loading="lazy" width="2000" height="1250"><figcaption><b>Daně.</b> Souhrn po letech, limit 100 000 Kč a každý prodej metodou FIFO.</figcaption></figure>
-</div>
-</div>
-<p class="sample">Čísla na obrázcích jsou z vymyšleného exportu, ne skutečné portfolio.</p>
+<section class="s uk" id="ukazky"><div class="w">
+<div class="uvod-s"><h2>Proklikej si ji rovnou tady</h2><p>Skutečná appka s&nbsp;vymyšleným portfoliem. Nic se neinstaluje, neukládá a&nbsp;žádnou adresu zadávat nemusíš.</p></div>
+<div class="zal" role="tablist" aria-label="Obrazovky appky" id="zal"></div>
+<div class="okno" id="okno" tabindex="-1"></div>
+<div class="pod"><span id="pop" aria-live="polite"></span><a href="demo/index.html">Otevřít na celou obrazovku</a></div>
+<a class="t jenmob" href="demo/index.html">Vyzkoušet naživo</a>
 </div></section>
 
-<style>
-.sec h2{font-size:clamp(30px,3.6vw,46px);max-width:20em}
-.sec .sub{color:var(--soft);font-size:17.5px;max-width:42em;margin-top:14px}
-.grid3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:18px;margin-top:36px}
-.f{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:24px}
-.f svg{width:40px;height:40px;display:block;margin-bottom:14px}
-.f h3{font-size:21px;margin-bottom:8px}
-.f p{margin:0;color:var(--soft);font-size:15.5px}
-@media(max-width:900px){.grid3{grid-template-columns:repeat(2,minmax(0,1fr))}}
-@media(max-width:600px){.grid3{grid-template-columns:1fr}}
-</style>
-<section class="band sec" id="umi"><div class="wrap">
-<h2>Co appka umí</h2>
-<p class="sub">Vznikla z praxe: mince na pěti burzách, peněženka se stakingem a otázka, kolik můžu prodat bez daně. Teď to spočítá sama.</p>
-<div class="grid3">
-<div class="f"><svg viewBox="0 0 40 40" aria-hidden="true"><rect x="4" y="22" width="7" height="14" rx="2" fill="var(--blue)"/><rect x="16" y="14" width="7" height="22" rx="2" fill="var(--gold)"/><rect x="28" y="6" width="7" height="30" rx="2" fill="var(--blue)"/></svg><h3>Portfolio a zisk</h3><p>Hodnota v Kč, EUR nebo USD, podíl mincí, zisk od začátku a čistý vklad (nákupy minus prodeje, nic se nepočítá dvakrát).</p></div>
-<div class="f"><svg viewBox="0 0 40 40" aria-hidden="true"><circle cx="20" cy="20" r="15" fill="none" stroke="var(--line)" stroke-width="6"/><path d="M20 5a15 15 0 0 1 14 20" fill="none" stroke="var(--ok)" stroke-width="6" stroke-linecap="round"/><path d="M34 25a15 15 0 0 1-21 7" fill="none" stroke="var(--gold)" stroke-width="6" stroke-linecap="round"/></svg><h3>Časový test 3 roky</h3><p>Evidence nákupů metodou FIFO: u každé mince vidíš, co držíš déle než 3 roky (osvobozené) a co kratší dobu.</p></div>
-<div class="f"><svg viewBox="0 0 40 40" aria-hidden="true"><rect x="4" y="16" width="32" height="8" rx="4" fill="var(--line)"/><rect x="4" y="16" width="20" height="8" rx="4" fill="var(--gold)"/><path d="M30 8v24" stroke="var(--bad)" stroke-width="3" stroke-linecap="round"/></svg><h3>Limit 100 000 Kč</h3><p>Společný limit za všechna krypta: kolik jsi letos utržil a kolik ještě můžeš prodat bez daně.</p></div>
-<div class="f"><svg viewBox="0 0 40 40" aria-hidden="true"><circle cx="20" cy="20" r="14" fill="var(--gold)"/><path d="M20 12v16M13 20h14" stroke="#1A1405" stroke-width="3.5" stroke-linecap="round"/></svg><h3>Odměny ze stakingu</h3><p>Každá odměna s datem, množstvím a cenou v Kč v den připsání podle kurzů ČNB.</p></div>
-<div class="f"><svg viewBox="0 0 40 40" aria-hidden="true"><rect x="7" y="4" width="22" height="30" rx="3" fill="var(--card)" stroke="var(--blue)" stroke-width="3"/><path d="M13 13h10M13 19h10M13 25h6" stroke="var(--blue)" stroke-width="3" stroke-linecap="round"/><circle cx="30" cy="30" r="7" fill="var(--gold)"/></svg><h3>Exporty z burz</h3><p>Binance, Coinmate, Anycoin, CoinBank, Coinbase a WhaleBooks. Víc souborů najednou, duplicity se vyřadí.</p></div>
-<div class="f"><svg viewBox="0 0 40 40" aria-hidden="true"><rect x="5" y="7" width="30" height="20" rx="3" fill="none" stroke="var(--blue)" stroke-width="3"/><path d="M14 33h12" stroke="var(--blue)" stroke-width="3" stroke-linecap="round"/><path d="M12 22l6-6 4 4 7-8" fill="none" stroke="var(--gold)" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg><h3>Zpráva CSV a PDF</h3><p>Přehled po letech, prodeje, loty, staking a grafy. Adresy celé, zkrácené nebo skryté, podle toho, komu to dáváš.</p></div>
+<section class="s" id="telefon"><div class="w">
+<div class="uvod-s"><h2>V&nbsp;telefonu hlídá, i&nbsp;když ji máš zavřenou</h2><p>Asi každou půlhodinu zkontroluje ceny a&nbsp;jestli další mince nepřešly přes 3&nbsp;roky. Na internetu se ptá jen na ceny, tvoje adresy ani množství neposílá.</p></div>
+<div class="tel" tabindex="0" role="group" aria-label="Appka v telefonu">
+<figure><div class="ph"><div class="appka"><div class="cas"><span>12:00</span><span>86&nbsp;%</span></div><img src="img/m-telefon.webp" width="780" height="1548" loading="lazy" alt="Přehled v telefonu: hodnota portfolia, zisk, čistý vklad a ceny mincí"></div></div><figcaption><h3>Celý přehled</h3>Stejná data jako na počítači. Doma se srovnají samy po <span class="nz">Wi-Fi</span>, šifrovaně a&nbsp;bez cloudu.</figcaption></figure>
+<figure><div class="ph"><div class="plocha" role="img" aria-label="Widget na ploše telefonu s hodnotou portfolia a cenami ADA, BTC a SOL"><div class="cas"><span>12:00</span><span>86&nbsp;%</span></div><div class="wid"><div><span>Krypto správa</span><span>12:00</span></div><strong>331&nbsp;420&nbsp;Kč</strong><span class="up">+1,47&nbsp;% za 24&nbsp;h</span><div class="r"><span>ADA<b>2,91&nbsp;Kč</b><em class="up" style="font-style:normal">+2,2&nbsp;%</em></span><span>BTC<b>1&nbsp;142&nbsp;496&nbsp;Kč</b><em class="up" style="font-style:normal">+1,0&nbsp;%</em></span><span>SOL<b>1&nbsp;386&nbsp;Kč</b><em class="up" style="font-style:normal">+3,0&nbsp;%</em></span></div></div><div class="ikony"><i></i><i></i><i></i><i></i><i></i><img src="logo.svg" alt=""><i></i><i></i></div></div></div><figcaption><h3>Widget na ploše</h3>Hodnota portfolia, změna za 24&nbsp;hodin a&nbsp;tři mince, které si vybereš.</figcaption></figure>
+<figure><div class="ph"><div class="zamek" role="img" aria-label="Tři upozornění na zamčené obrazovce: ADA nad 3 Kč, BTC pod 1 100 000 Kč a další mince přes 3 roky"><div class="hod">12:00</div><div class="dat">neděle 24.&nbsp;ledna</div><div class="ozn"><div><small><img src="logo.svg" alt="">Krypto správa</small><b>ADA nad 3&nbsp;Kč</b>Teď 3,02&nbsp;Kč.</div><div><small><img src="logo.svg" alt="">Krypto správa</small><b>BTC pod 1&nbsp;100&nbsp;000&nbsp;Kč</b>Teď 1&nbsp;098&nbsp;412&nbsp;Kč.</div><div><small><img src="logo.svg" alt="">Krypto správa</small><b>SOL: další mince jsou přes 3&nbsp;roky</b>15&nbsp;SOL – prodej je teď bez daně.</div></div></div></div><figcaption><h3>Upozornění</h3>Když cena přejde přes hranici, kterou si nastavíš, a&nbsp;když další mince dosáhnou 3&nbsp;let.</figcaption></figure>
+<figure><div class="ph"><div class="zavr" role="img" aria-label="Zamčená appka čeká na otisk prstu"><img src="logo.svg" alt=""><b>Krypto správa je zamčená</b><div class="otisk"><strong>Odemknout Krypto správu</strong>Otisk, obličej nebo PIN<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" aria-hidden="true"><path d="M5.2 6.2A9 9 0 0 1 12 3.1a9 9 0 0 1 6.8 3.1M3.4 12.4c0-4.6 3.8-7.6 8.6-7.6s8.6 3 8.6 7.4c0 1.700-1.100 2.800-2.500 2.800s-2.500-1.100-2.500-2.600c0-1.900-1.500-3.300-3.600-3.300s-3.700 1.500-3.700 3.600c0 3.600 2.100 6.200 5.200 7.300M12 12.300c0 3 2 5.200 5 5.500M6 15.300c-.3-1-.4-1.900-.4-2.900 0-3.300 2.800-5.500 6.400-5.500 3.500 0 6.300 2.100 6.400 5.300M9.900 20.800c-1.200-1.100-2-2.300-2.600-3.700"/></svg></div></div></div><figcaption><h3>Zámek</h3>Otiskem, obličejem nebo PINem. A&nbsp;okem v&nbsp;rohu schováš částky, když se někdo dívá.</figcaption></figure>
 </div>
 </div></section>
 
-<style>
-.coins{background:var(--bg2);border-block:1px solid var(--line)}
-.tw{overflow-x:auto;margin-top:30px;border:1px solid var(--line);border-radius:14px;background:var(--card)}
-.ct{width:100%;border-collapse:collapse;font-size:15.5px}
-.ct th{text-align:left;color:var(--mut);font-weight:600;padding:14px 18px;border-bottom:1px solid var(--line);font-size:14px}
-.ct td{padding:14px 18px;border-bottom:1px solid var(--line);vertical-align:top}
-.ct tr:last-child td{border-bottom:0}
-.ct td:first-child{font:800 17px 'DM Sans',Arial,sans-serif;white-space:nowrap}
-@media(max-width:600px){.ct{font-size:13.5px}.ct thead{display:none}.ct tr{display:grid;padding:12px 16px;border-bottom:1px solid var(--line)}.ct td{display:block;border:0;padding:2px 0}.ct td::before{content:attr(data-l)': ';color:var(--mut);font-weight:600}.ct td:first-child::before{content:''}}
-</style>
-<section class="band sec coins"><div class="wrap">
-<h2>Mince a odkud bere data</h2>
-<p class="sub">Peněženky čte appka rovnou z blockchainu, stačí veřejná adresa nebo xpub. Ostatní mince doplní z exportů burz.</p>
-<div class="tw"><table class="ct"><thead><tr><th>Mince</th><th>Co zadáš</th><th>Odkud jsou data</th></tr></thead><tbody>
-<tr><td>ADA</td><td data-l="Zadáš">stake adresu (stake1…)</td><td data-l="Data">Koios: transakce, odměny ze stakingu, tokeny</td></tr>
-<tr><td>BTC</td><td data-l="Zadáš">xpub, ypub nebo zpub z Ledgeru či Trezoru, nebo adresy</td><td data-l="Data">mempool.space, záložně blockstream.info</td></tr>
-<tr><td>ETH</td><td data-l="Zadáš">adresu 0x…</td><td data-l="Data">Blockscout: ETH a tokeny ERC-20</td></tr>
-<tr><td>SOL</td><td data-l="Zadáš">adresu</td><td data-l="Data">Solana RPC: zůstatek, staking a tokeny SPL</td></tr>
-<tr><td>Další</td><td data-l="Zadáš">exporty z burz</td><td data-l="Data">XRP, BNB, DOGE, TRX, LINK, XLM, LTC</td></tr>
-</tbody></table></div>
-<p class="sample">Ceny z Binance a CoinGecko, kurzy z ČNB.</p>
+<section class="s umi" id="umi"><div class="w">
+<h2>Co všechno umí</h2>
+<div class="sl">
+<div><h3>Přehled</h3><ul>
+<li><b>Hodnota a&nbsp;zisk</b>V&nbsp;korunách, eurech nebo dolarech, od začátku i&nbsp;za 1&nbsp;h, 24&nbsp;h a&nbsp;7&nbsp;dní</li>
+<li><b>Živé ceny</b>Obnovují se samy každých 10&nbsp;sekund</li>
+<li><b>Vývoj hodnoty</b>Graf po dnech od prvního nákupu a&nbsp;vedle něj, kolik jsi opravdu vložil</li>
+<li><b>Grafy portfolia</b>Podle mincí, míst, časového testu a&nbsp;zisku</li>
+<li><b>Tokeny</b>Na Cardanu, Ethereu a&nbsp;Solaně, podvodné airdropy skryje</li>
+</ul></div>
+<div><h3>Daně</h3><ul>
+<li><b>Časový test 3&nbsp;roky</b>U&nbsp;každého nákupu den, od kdy je osvobozený (metoda FIFO)</li>
+<li><b>Limit 100&nbsp;000&nbsp;Kč</b>Společný za všechna krypta a&nbsp;kolik z&nbsp;něj letos zbývá</li>
+<li><b>Kalkulačka prodeje</b>Zadáš množství a&nbsp;den, uvidíš, jestli to bude bez daně</li>
+<li><b>Souhrn po letech</b>Prodeje, pořizovací ceny a&nbsp;zdanitelný zisk</li>
+<li><b>Zpráva v&nbsp;PDF a&nbsp;CSV</b>Adresy celé, zkrácené nebo skryté</li>
+</ul></div>
+<div><h3>Staking a&nbsp;peněženky</h3><ul>
+<li><b>Každá odměna zvlášť</b>S&nbsp;datem, množstvím a&nbsp;cenou v&nbsp;korunách v&nbsp;den připsání</li>
+<li><b>Hlídač stakingu ADA</b>Jestli jdou odměny vybrat a&nbsp;jak je na tom pool</li>
+<li><b>Přesuny mezi svými účty</b>Nepočítají se jako prodej a&nbsp;časový test běží dál</li>
+<li><b>Kontrola Ledger Taproot</b>Zjistí, jestli se tě chyba týká, a&nbsp;napíše, co dělat</li>
+<li><b>Příchozí bez dokladu</b>Průvodce se zeptá, jestli jsi je koupil, nebo dostal</li>
+</ul></div>
+<div><h3>Pohodlí</h3><ul>
+<li><b>Počítač i&nbsp;telefon</b>Spáruješ je QR kódem, data si vymění doma po <span class="nz">Wi-Fi</span></li>
+<li><b>Záloha každý den</b>Na počítači sama, starší stav vrátíš v&nbsp;Nastavení</li>
+<li><b>Nové verze</b>Appka se ozve, napíše, co je nového, a&nbsp;soubor před instalací ověří</li>
+<li><b>Skryté částky</b>Jedním klepnutím na oko</li>
+<li><b>Světlý i&nbsp;tmavý vzhled</b>A&nbsp;ceny si v&nbsp;přehledu přetáhneš, jak chceš</li>
+</ul></div>
+</div>
 </div></section>
 
-<style>
-.priv .wrap{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.1fr);gap:clamp(24px,4vw,56px);align-items:center}
-.priv .pic{background:var(--gold);border-radius:22px;padding:clamp(22px,3vw,36px);color:#1A1405}
-.priv .pic svg{width:100%;height:auto;display:block}
-.pl{list-style:none;padding:0;margin:26px 0 0;display:grid;gap:16px}
-.pl li{padding-left:34px;position:relative}
-.pl li::before{content:'';position:absolute;left:0;top:5px;width:20px;height:20px;border-radius:50%;background:var(--gold)}
-.pl b{display:block;font-family:'DM Sans',Arial,sans-serif;font-size:18px}
-.pl span{color:var(--soft);font-size:15.5px}
-@media(max-width:860px){.priv .wrap{grid-template-columns:1fr}}
-</style>
-<section class="band sec priv" id="soukromi"><div class="wrap">
-<div class="pic"><svg viewBox="0 0 420 260" role="img" aria-label="PC a mobil spojené přes domácí Wi-Fi, bez cloudu"><rect x="18" y="40" width="210" height="140" rx="12" fill="#1A1405"/><rect x="30" y="52" width="186" height="104" rx="6" fill="#F3EFE4"/><rect x="42" y="64" width="62" height="18" rx="4" fill="#F5A524"/><rect x="42" y="92" width="160" height="8" rx="4" fill="#D9D1BC"/><rect x="42" y="108" width="130" height="8" rx="4" fill="#D9D1BC"/><rect x="42" y="124" width="145" height="8" rx="4" fill="#D9D1BC"/><rect x="88" y="180" width="70" height="12" fill="#1A1405"/><rect x="62" y="192" width="122" height="10" rx="5" fill="#1A1405"/><rect x="310" y="44" width="92" height="170" rx="16" fill="#1A1405"/><rect x="320" y="60" width="72" height="132" rx="6" fill="#F3EFE4"/><rect x="328" y="70" width="40" height="12" rx="3" fill="#F5A524"/><rect x="328" y="92" width="56" height="6" rx="3" fill="#D9D1BC"/><rect x="328" y="104" width="46" height="6" rx="3" fill="#D9D1BC"/><path d="M236 112h66" stroke="#1A1405" stroke-width="4" stroke-dasharray="2 9" stroke-linecap="round"/><path d="M253 92a26 26 0 0 1 32 0M259 100a16 16 0 0 1 20 0" stroke="#1A1405" stroke-width="4" fill="none" stroke-linecap="round"/><g transform="translate(250 150)"><rect x="0" y="12" width="38" height="30" rx="5" fill="#1A1405"/><path d="M8 12V6a11 11 0 0 1 22 0v6" stroke="#1A1405" stroke-width="5" fill="none"/></g><text x="210" y="246" text-anchor="middle" font-family="DM Sans, Arial" font-weight="700" font-size="17" fill="#1A1405">domácí Wi-Fi, šifrováno, bez cloudu</text></svg></div>
-<div>
-<h2>Tvoje data zůstávají u tebe</h2>
-<p class="sub">Žádná registrace a žádný server, kam by se tvoje adresy posílaly.</p>
-<ul class="pl">
-<li><b>Běží lokálně</b><span>Na PC malý server jen pro tebe, v mobilu běžná appka. Data jsou v jednom souboru ve tvém zařízení.</span></li>
-<li><b>Jen veřejné klíče</b><span>Stačí adresy a xpub, které umí jen číst. Seed ani privátní klíče appka nikdy nechce.</span></li>
-<li><b>Synchronizace PC a mobilu</b><span>Spárování QR kódem, přenos po domácí Wi-Fi šifrovaný AES-GCM. Doma mobil převezme i data stažená na PC.</span></li>
+<section class="s min" id="mince"><div class="w">
+<h2>Které mince a&nbsp;burzy zná</h2>
+<div class="rd">
+<div><h3>Rovnou z&nbsp;blockchainu</h3><p>Stačí stake adresa ADA, xpub, ypub nebo zpub z&nbsp;Ledgeru či Trezoru, adresa ETH a&nbsp;SOL.</p><ul class="ik"><li><img src="demo/coins/ada.svg" alt="" width="60" height="60">ADA</li><li><img src="demo/coins/btc.svg" alt="" width="60" height="60">BTC</li><li><img src="demo/coins/eth.svg" alt="" width="60" height="60">ETH</li><li><img src="demo/coins/sol.svg" alt="" width="60" height="60">SOL</li></ul></div>
+<div><h3>Z&nbsp;exportů burz</h3><p>Kteroukoli další minci najdeš v&nbsp;appce podle názvu a&nbsp;přidáš ji jedním klepnutím.</p><ul class="ik"><li><img src="demo/coins/xrp.svg" alt="" width="60" height="60">XRP</li><li><img src="demo/coins/bnb.svg" alt="" width="60" height="60">BNB</li><li><img src="demo/coins/doge.svg" alt="" width="60" height="60">DOGE</li><li><img src="demo/coins/trx.svg" alt="" width="60" height="60">TRX</li><li><img src="demo/coins/link.svg" alt="" width="60" height="60">LINK</li><li><img src="demo/coins/xlm.svg" alt="" width="60" height="60">XLM</li><li><img src="demo/coins/ltc.svg" alt="" width="60" height="60">LTC</li><li><i aria-hidden="true">+</i>jiná</li></ul></div>
+<div><h3>Burzy a&nbsp;směnárny</h3><p>Nahraješ CSV, klidně víc souborů najednou. Co se překrývá, započítá jen jednou.</p><ul class="bur"><li>Binance</li><li>Coinmate</li><li>Anycoin</li><li>CoinBank</li><li>Coinbase</li><li>WhaleBooks</li></ul></div>
+</div>
+</div></section>
+
+<section class="s" id="soukromi"><div class="w">
+<div class="uvod-s"><h2>Tvoje data zůstávají u&nbsp;tebe</h2><p>Appka nemá účty ani server na internetu. Zdrojový kód je <a href="https://github.com/michalnet17/Krypto-sprava">veřejný na GitHubu</a>, takže si to může kdokoli ověřit.</p></div>
+<div class="tri">
+<div><h3>Zůstává jen u&nbsp;tebe</h3><p>Adresy, xpub, exporty z&nbsp;burz, nákupy i&nbsp;výpočty. Všechno je v&nbsp;jednom souboru v&nbsp;tvém počítači nebo telefonu.</p></div>
+<div><h3>Ven jde jen dotaz</h3><p>Zůstatky čte z&nbsp;veřejných služeb Koios, mempool.space, Blockscout a&nbsp;Solana. Uvidí adresu, na kterou se ptáš, stejně jako když si ji otevřeš v&nbsp;průzkumníku.</p><p>Ceny bere z&nbsp;Binance a&nbsp;CoinGecko, kurzy z&nbsp;ČNB, nové verze z&nbsp;GitHubu. Tvůj xpub na internet neodchází.</p></div>
+<div><h3>Nikdy nechce</h3><p>Seed, privátní klíče ani heslo na burzu. Z&nbsp;adresy a&nbsp;xpub jde jen číst, poslat se z&nbsp;nich nedá nic.</p></div>
+</div>
+</div></section>
+
+<section class="s sta" id="stahnout"><div class="w">
+<div class="uvod-s"><h2>Stáhni si ji zdarma</h2><p><span id="verze">Poslední verze je vždy na GitHubu.</span> <a href="https://github.com/michalnet17/Krypto-sprava/releases/latest">Co je v&nbsp;ní nového</a></p></div>
+<ul class="vz" id="vz">
+<li data-os="win"><b>Windows</b><p>Rozbal zip a&nbsp;spusť START-PC.bat. Nic se neinstaluje.</p><small></small><a class="t" href="https://github.com/michalnet17/Krypto-sprava/releases/latest">Stáhnout zip</a></li>
+<li data-os="android"><b>Android</b><p>Otevři soubor a&nbsp;povol instalaci z&nbsp;prohlížeče. Od Androidu&nbsp;8.</p><small></small><a class="t" href="https://github.com/michalnet17/Krypto-sprava/releases/latest">Stáhnout APK</a></li>
+<li data-os="mac"><b>Mac</b><p>Rozbal zip a&nbsp;spusť start-mac.command. Potřebuje Python&nbsp;3.</p><small></small><a class="t" href="https://github.com/michalnet17/Krypto-sprava/releases/latest">Stáhnout zip</a></li>
+<li data-os="linux"><b>Linux</b><p>Rozbal zip a&nbsp;spusť start-linux.sh. Potřebuje Python&nbsp;3.</p><small></small><a class="t" href="https://github.com/michalnet17/Krypto-sprava/releases/latest">Stáhnout zip</a></li>
 </ul>
-</div>
+<p class="pod2" id="iphone" hidden>Pro iPhone zatím appka není. <a href="demo/index.html">Ukázku si ale otevřeš</a> i&nbsp;v&nbsp;něm.</p>
+<ol class="kroky">
+<li><div><h3>Spusť appku</h3>Na počítači se otevře v&nbsp;prohlížeči, v&nbsp;telefonu jako běžná appka.</div></li>
+<li><div><h3>Zadej adresy</h3>Stake adresu ADA, xpub z&nbsp;Ledgeru nebo Trezoru, adresy ETH a&nbsp;SOL.</div></li>
+<li><div><h3>Nahraj exporty z&nbsp;burz</h3>CSV s&nbsp;historií obchodů. Stačí to, co máš, zbytek doplníš později.</div></li>
+<li><div><h3>Klikni na Aktualizovat</h3>Appka stáhne transakce, odměny, ceny a&nbsp;kurzy ČNB a&nbsp;všechno spočítá.</div></li>
+</ol>
 </div></section>
 
-<style>
-.dl{background:var(--bg2);border-block:1px solid var(--line)}
-.plats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:16px;margin-top:34px}
-.plat{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:22px;display:flex;flex-direction:column;gap:8px}
-.plat h3{font-size:22px}
-.plat p{margin:0;color:var(--soft);font-size:15px;flex:1}
-.plat .btn{margin-top:10px;justify-content:center}
-.note{margin-top:22px;color:var(--soft);font-size:15.5px;max-width:52em}
-@media(max-width:900px){.plats{grid-template-columns:repeat(2,minmax(0,1fr))}}
-@media(max-width:480px){.plats{grid-template-columns:1fr}}
-</style>
-<section class="band sec dl" id="stahnout"><div class="wrap">
-<h2>Stáhni si verzi pro svůj systém</h2>
-<p class="sub">Všechno je na GitHubu v sekci Releases. Každou verzi sestaví a podepíše GitHub Actions.</p>
-<div class="plats">
-<div class="plat"><h3>Windows</h3><p>Bez instalace: rozbalit a spustit START-PC.bat. Python je přibalený.</p><a class="btn pri" href="https://github.com/michalnet17/krypto-sprava/releases/latest">Zip pro Windows</a></div>
-<div class="plat"><h3>Android</h3><p>Podepsaná APK. Párování s PC přes QR kód z kamery.</p><a class="btn pri" href="https://github.com/michalnet17/krypto-sprava/releases/latest">APK pro Android</a></div>
-<div class="plat"><h3>Linux</h3><p>Spustit start-linux.sh, stačí Python 3.</p><a class="btn" href="https://github.com/michalnet17/krypto-sprava/releases/latest">Zip pro Linux</a></div>
-<div class="plat"><h3>Mac</h3><p>Dvojklik na start-mac.command, stačí Python 3.</p><a class="btn" href="https://github.com/michalnet17/krypto-sprava/releases/latest">Zip pro Mac</a></div>
-</div>
-<p class="note">Nové verze appka hlídá sama. Aktualizaci stáhne z GitHubu, ověří otisk SHA-256 a na Androidu i podpis, takže podvržený soubor nenainstaluje.</p>
-</div></section>
-
-<style>
-.steps{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:18px;margin-top:34px;counter-reset:s}
-.st{border-top:3px solid var(--gold);padding-top:18px}
-.st .n{font:800 46px 'DM Sans',Arial,sans-serif;color:var(--gold2);line-height:1}
-.st h3{font-size:20px;margin:12px 0 6px}
-.st p{margin:0;color:var(--soft);font-size:15.5px}
-@media(max-width:900px){.steps{grid-template-columns:repeat(2,minmax(0,1fr))}}
-@media(max-width:480px){.steps{grid-template-columns:1fr}}
-</style>
-<section class="band sec" id="start"><div class="wrap">
-<h2>Jak začít</h2>
-<div class="steps">
-<div class="st"><div class="n">1</div><h3>Stáhni a spusť</h3><p>Zip nebo APK z GitHubu. Na PC se appka otevře v prohlížeči.</p></div>
-<div class="st"><div class="n">2</div><h3>Zadej adresy</h3><p>Stake adresu ADA, xpub z Ledgeru nebo Trezoru, adresy ETH a SOL.</p></div>
-<div class="st"><div class="n">3</div><h3>Nahraj exporty</h3><p>CSV z burz, klidně víc najednou. Překryvy se vyřadí samy.</p></div>
-<div class="st"><div class="n">4</div><h3>Aktualizovat</h3><p>Appka stáhne transakce, odměny, ceny a kurzy ČNB a vše spočítá.</p></div>
-</div>
-</div></section>
-
-<style>
-.faq{background:var(--bg2);border-top:1px solid var(--line)}
-.qa{margin-top:28px;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px 24px}
-details{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px 20px}
-summary{cursor:pointer;font:700 17px 'DM Sans',Arial,sans-serif}
-summary:focus-visible{outline:3px solid var(--blue);outline-offset:4px;border-radius:6px}
-details p{margin:10px 0 0;color:var(--soft);font-size:15.5px}
-@media(max-width:760px){.qa{grid-template-columns:1fr}}
-</style>
-<section class="band sec faq" id="otazky"><div class="wrap">
+<section class="s" id="otazky"><div class="w">
 <h2>Časté otázky</h2>
 <div class="qa">
-<details open><summary>Kolik to stojí?</summary><p>Nic. Appka je zdarma a open source pod licencí MIT. Kdo chce, může přispět na vývoj přes adresu v appce.</p></details>
-<details><summary>Je to daňové poradenství?</summary><p>Ne. Appka počítá podle pravidel časového testu a limitu, ale výsledky si před podáním přiznání zkontroluj, případně s daňovým poradcem.</p></details>
-<details><summary>Přeposlal jsem si BTC sám sobě. Resetuje se časový test?</summary><p>Ne. Pokud appka zná obě strany (xpub nebo obě peněženky), je to vnitřní přesun: platí se jen poplatek a datum nabytí zůstává.</p></details>
-<details><summary>Funguje Trezor místo Ledgeru?</summary><p>Ano, stejně přes xpub, ypub nebo zpub (Trezor Suite → účet → Podrobnosti → Zobrazit veřejný klíč). Adresy Taproot (bc1p…) zatím podporované nejsou.</p></details>
-<details><summary>Co když burza není v seznamu?</summary><p>Napiš do Issues na GitHubu a pošli ukázku exportu bez osobních údajů. Nové formáty se přidávají podle zájmu.</p></details>
-<details><summary>Kde jsou moje data?</summary><p>Na PC ve složce data vedle appky, v mobilu v úložišti appky. Záloha jde stáhnout v Nastavení jako jeden soubor JSON.</p></details>
+<div>
+<details open><summary>Kdy je prodej krypta bez daně?</summary><p>Když jsi mince držel déle než 3&nbsp;roky (do 40&nbsp;milionů&nbsp;Kč ročně), nebo když za celý rok neprodáš krypto za víc než 100&nbsp;000&nbsp;Kč. Do limitu se počítá celá částka z&nbsp;prodejů, ne zisk. Platí to pro prodeje od 15.&nbsp;února 2025, starší se daní podle dřívějších pravidel.</p></details>
+<details><summary>Je to daňové poradenství?</summary><p>Ne. Appka počítá podle těchto pravidel, ale výsledek si před podáním přiznání zkontroluj, případně s&nbsp;daňovým poradcem.</p></details>
+<details><summary>Dozví se úřad o&nbsp;mých obchodech?</summary><p>Burzy v&nbsp;EU mají podle směrnice DAC8 hlásit obchody klientů daňové správě, poprvé za rok&nbsp;2026. Vlastní evidence nákupů a&nbsp;prodejů se proto hodí víc než dřív.</p></details>
+<details><summary>Kolik to stojí?</summary><p>Nic. Appka je zdarma pod licencí MIT, bez reklam a&nbsp;placených funkcí. Kdo chce, může v&nbsp;ní poslat příspěvek na vývoj.</p></details>
+<details><summary>Poslal jsem si mince mezi svými peněženkami. Začíná test znovu?</summary><p>Ne. Když appka zná obě strany, bere to jako přesun: ubyde jen poplatek sítě a&nbsp;datum nákupu zůstává.</p></details>
+</div>
+<div>
+<details><summary>Funguje s&nbsp;Ledgerem i&nbsp;Trezorem?</summary><p>Ano, u&nbsp;bitcoinu přes xpub, ypub nebo zpub včetně adres Taproot (bc1p…). U&nbsp;ostatních mincí stačí adresa z&nbsp;peněženky.</p></details>
+<details><summary>Moje burza v&nbsp;seznamu není</summary><p>Napiš do <a href="https://github.com/michalnet17/Krypto-sprava/issues">Issues na GitHubu</a> a&nbsp;přilož pár řádků exportu bez osobních údajů. Formáty přibývají podle zájmu.</p></details>
+<details><summary>Proč počítač nebo telefon při prvním spuštění varuje?</summary><p>Appka není v&nbsp;Google Play, proto se Android zeptá, jestli smí instalovat soubor z&nbsp;prohlížeče. Windows může ukázat okno „Systém Windows ochránil počítač“, tam klikni na Další informace a&nbsp;Přesto spustit. Všechny verze pro Android podepisuje stejný klíč, podvrženou aktualizaci telefon odmítne.</p></details>
+<details><summary>Musí být počítač zapnutý, aby fungoval telefon?</summary><p>Nemusí. Telefon si data stáhne sám. S&nbsp;počítačem se srovná, když jsou na stejné <span class="nz">Wi-Fi</span> a&nbsp;appka na počítači běží.</p></details>
+<details><summary>Kde jsou moje data a&nbsp;jak je zálohuju?</summary><p>Na počítači ve složce data vedle appky, v&nbsp;telefonu v&nbsp;paměti appky. Počítač dělá zálohu každý den sám, v&nbsp;telefonu ji uložíš v&nbsp;Nastavení → Záloha.</p></details>
+</div>
 </div>
 </div></section>
+</main>
 
-<style>
-.end{background:var(--gold);color:#1A1405}
-.end .wrap{display:flex;align-items:center;justify-content:space-between;gap:24px;flex-wrap:wrap}
-.end h2{font-size:clamp(28px,3.4vw,42px);max-width:16em}
-.end .btn{background:#1A1405;color:#FBF3E0;border-color:#1A1405}
-.end .btn.ghost{background:transparent;color:#1A1405}
-footer{padding:28px 0;font-size:14px;color:var(--mut)}
-footer .wrap{display:flex;gap:10px 24px;flex-wrap:wrap;justify-content:space-between}
-</style>
-<section class="band end"><div class="wrap">
-<h2>Vyzkoušej Krypto správu na svých mincích</h2>
-<div class="cta"><a class="btn" href="https://github.com/michalnet17/krypto-sprava/releases/latest">Stáhnout</a><a class="btn ghost" href="https://github.com/michalnet17/krypto-sprava">github.com/michalnet17/krypto-sprava</a></div>
-</div></section>
-<footer><div class="wrap"><span>Krypto správa · michalnet17 · licence MIT</span><span>Chyby a nápady: <a href="https://github.com/michalnet17/krypto-sprava/issues">GitHub Issues</a></span></div></footer>
+<footer><div class="w">
+<a class="znacka" href="#uvod"><img src="logo.svg" alt="" width="36" height="36">Krypto správa</a>
+<ul><li><a href="https://github.com/michalnet17/Krypto-sprava">Zdrojový kód</a></li><li><a href="https://github.com/michalnet17/Krypto-sprava/issues">Nahlásit chybu nebo nápad</a></li><li><a href="prezentace.html">Prezentace</a></li></ul>
+<p>Pomůcka pro přehled a&nbsp;výpočet podle českých pravidel, ne daňové poradenství. Licence MIT.</p>
+</div></footer>
 
+<script>
+{
+  const $ = id => document.getElementById(id), DEN = 864e5, NB = '\u00a0';
+  const cislo = (n, d) => n.toLocaleString('cs-CZ', d ? { minimumFractionDigits: d, maximumFractionDigits: d } : {});
+  const datum = t => { const x = new Date(t); return `${x.getUTCDate()}.${NB}${x.getUTCMonth() + 1}.${NB}${x.getUTCFullYear()}`; };
+
+  /* osa tří let: vymyšlené nákupy [den, kolik ADA, výška na ose v % na počítači a v mobilu] */
+  const NAKUPY = [['2021-05-12', 800, 34, 24], ['2022-06-20', 1200, 42, 54], ['2023-05-05', 600, 30, 20], ['2024-03-12', 900, 46, 52], ['2025-02-06', 700, 30, 22], ['2025-11-21', 800, 46, 54]];
+  const OD = Date.UTC(2020, 6, 1), DO = Date.UTC(2029, 11, 31), x = t => (t - OD) / (DO - OD) * 100;
+  const posun = (t, roky) => { const d = new Date(t); d.setUTCFullYear(d.getUTCFullYear() + roky); return d.getTime(); };
+  const N = NAKUPY.map(([d, q, y, ym]) => { const t = Date.parse(d); return { t, q, y, ym, volne: posun(t, 3) + DEN }; }), CELKEM = N.reduce((a, n) => a + n.q, 0);
+  const osa = $('osa'), den = $('den'), min = Date.UTC(2025, 1, 15), dnes = Math.floor(Date.now() / DEN) * DEN;
+  const LETA = [2021, 2022, 2023, 2024, 2025, 2026, 2027, 2028, 2029];
+  const mince = LETA.map(r => `<i style="--x:${x(Date.UTC(r, 0, 1))}"></i>`).join('') + N.map(n => `<b style="--x:${x(n.t)};--y:${n.y};--ym:${n.ym};--d:${Math.round(18 + Math.sqrt(n.q) * 2.15)}">${cislo(n.q)}</b>`).join('');
+  osa.querySelector('.pas').innerHTML = mince + '<span class="volne"><em class="dl">přes 3 roky: </em>bez daně</span>';
+  osa.querySelector('.tma').innerHTML = mince + '<span class="mlade">mladší 3 let</span>';
+  $('roky').innerHTML = LETA.map(r => `<span style="--x:${x(Date.UTC(r, 0, 1))}">${r}</span>`).join('');
+  den.min = 0; den.max = (DO - min) / DEN; den.value = (Math.min(Math.max(dnes, min), DO) - min) / DEN;
+  den.style.left = `calc(${x(min)}% - 26px)`; den.style.width = `calc(${100 - x(min)}% + 52px)`;
+  const kresli = () => {
+    const t = min + den.value * DEN, a = x(posun(t, -3)), volne = N.filter(n => t >= n.volne).reduce((s, n) => s + n.q, 0), dalsi = N.filter(n => t < n.volne).sort((p, q) => p.volne - q.volne)[0];
+    osa.style.setProperty('--a', a); osa.style.setProperty('--b', x(t)); $('datum').textContent = datum(t);
+    const v = dalsi ? [`Bez daně je ${cislo(volne)} z ${cislo(CELKEM)}${NB}ADA.`, `Dalších ${cislo(dalsi.q)}${NB}ADA přibude ${datum(dalsi.volne)}.`] : [`Bez daně je všech ${cislo(CELKEM)}${NB}ADA.`, 'Všechny nákupy jsou starší než 3 roky.'];
+    $('vysl').innerHTML = v[0] + ' <span></span>'; $('vysl').lastChild.textContent = v[1]; den.setAttribute('aria-valuetext', `${datum(t)}: ${v.join(' ')}`);
+  };
+  den.addEventListener('input', kresli); kresli();
+
+  /* ukázka: nejdřív obrázek, po kliknutí skutečná appka */
+  const P = [
+    ['prehled', 'ALL-prehled', 'Přehled', 'Hodnota, zisk, čistý vklad a\u00a0kolik letos zbývá do limitu. Ceny se mění samy.', 'Přehled všech mincí: hodnota portfolia, zisk, čistý vklad, drženo přes 3\u00a0roky, limit a\u00a0ceny mincí'],
+    ['graf', 'ALL-prehled-graf', 'Vývoj hodnoty', 'Kolik mělo portfolio každý den od prvního nákupu a\u00a0kolik jsi do něj opravdu vložil.', 'Graf vývoje hodnoty portfolia od roku 2020 a\u00a0pod ním koláče podle mincí a\u00a0míst'],
+    ['test', 'ALL-casovy', 'Časový test', 'Každý nákup i\u00a0odměna zvlášť: co už je přes 3\u00a0roky a\u00a0kdy se uvolní další.', 'Časový test: seznam nákupů s\u00a0dnem, od kdy jsou osvobozené'],
+    ['kalkulacka', 'BTC-prehled-kalkulacka', 'Kalkulačka prodeje', 'Zadáš množství a\u00a0den. Appka řekne, kolik z\u00a0toho bude bez daně a\u00a0kolik zhruba zaplatíš.', 'Kalkulačka prodeje bitcoinu: část držená přes 3\u00a0roky, mladší část, limit a\u00a0odhad daně'],
+    ['dane', 'ADA-dane', 'Daně po letech', 'Prodeje v\u00a0každém roce, limit 100\u00a0000\u00a0Kč a\u00a0zdanitelný zisk. Vyexportuješ je do PDF i\u00a0CSV.', 'Daně: souhrn po letech s\u00a0prodeji, limitem a\u00a0zdanitelným ziskem'],
+    ['staking', 'ADA-odmeny', 'Staking', 'Každá odměna s\u00a0datem, množstvím a\u00a0cenou v\u00a0korunách v\u00a0den připsání.', 'Odměny ze stakingu ADA: datum, epocha, množství a\u00a0hodnota v\u00a0korunách']
+  ];
+  const okno = $('okno'), zal = $('zal'); let ted = 0, ram = null;
+  zal.innerHTML = P.map((p, i) => `<button role="tab" id="z-${p[0]}" aria-controls="o-${p[0]}" aria-selected="${!i}" tabindex="${i ? -1 : 0}">${p[2]}</button>`).join('');
+  okno.innerHTML = P.map((p, i) => `<figure id="o-${p[0]}" role="tabpanel" aria-labelledby="z-${p[0]}"${i ? '' : ' class="on"'}><picture>${i < 4 ? `<source media="(max-width:820px)" srcset="img/m-${p[0]}.webp" width="780" height="1520">` : ''}<img src="img/pc-${p[0]}.webp" width="2720" height="1640" loading="lazy" alt="${p[4]}"></picture><figcaption><b>${p[2]}</b>${p[3]}</figcaption></figure>`).join('') + '<button class="hrat" id="hrat"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 2l13 8-13 8z" fill="currentColor"/></svg>Spustit naživo</button>';
+  const vyber = (i, fokus) => {
+    ted = i; [...zal.children].forEach((b, k) => { b.setAttribute('aria-selected', k === i); b.tabIndex = k === i ? 0 : -1; if (k === i && fokus) b.focus(); });
+    [...okno.querySelectorAll('figure')].forEach((f, k) => f.classList.toggle('on', k === i));
+    $('pop').textContent = P[i][3]; if (ram) ram.contentWindow.postMessage({ ks: P[i][1] }, '*');
+  };
+  zal.addEventListener('click', e => { const i = [...zal.children].indexOf(e.target.closest('button')); if (i >= 0) vyber(i); });
+  zal.addEventListener('keydown', e => { const k = { ArrowRight: 1, ArrowLeft: -1 }[e.key]; if (k) { e.preventDefault(); vyber((ted + k + P.length) % P.length, true); } });
+  $('hrat').addEventListener('click', () => {
+    if (okno.clientWidth < 1000) { location.href = 'demo/index.html#' + P[ted][1]; return; }   // užší okno: appka na celé stránce
+    ram = document.createElement('iframe'); ram.title = 'Živá ukázka appky Krypto správa'; ram.src = 'demo/index.html#' + P[ted][1];
+    ram.addEventListener('load', () => { okno.classList.add('zive'); ram.focus(); }); okno.prepend(ram);
+    $('hrat').textContent = 'Spouštím…'; zal.scrollIntoView({ block: 'start' });
+  });
+  if (matchMedia('(max-width:820px)').matches) $('zkusit').href = 'demo/index.html';   // v telefonu rovnou na celou obrazovku
+  vyber(0);
+  new IntersectionObserver((z, o) => { if (z[0].isIntersecting) { o.disconnect(); setTimeout(() => okno.querySelectorAll('img').forEach(i => { i.loading = 'eager'; }), 800); } }).observe(okno);
+
+  /* stažení: verze, velikost a přímý odkaz z GitHubu, systém návštěvníka nahoru */
+  const ua = navigator.userAgent, ios = /iPhone|iPad/.test(ua) || (/Mac/.test(ua) && navigator.maxTouchPoints > 1);
+  const os = ios ? '' : /Android/.test(ua) ? 'android' : /Windows/.test(ua) ? 'win' : /Mac/.test(ua) ? 'mac' : /Linux|X11/.test(ua) ? 'linux' : '';
+  const JM = { win: 'Windows', android: 'Android', mac: 'Mac', linux: 'Linux' }, muj = os && document.querySelector(`#vz [data-os=${os}]`);
+  $('iphone').hidden = !ios;
+  if (muj) { muj.classList.add('tvuj'); muj.parentNode.prepend(muj); $('hlavni').textContent = 'Stáhnout pro ' + JM[os]; $('hlavni').href = '#stahnout'; }
+  fetch('https://api.github.com/repos/michalnet17/Krypto-sprava/releases/latest').then(r => r.ok ? r.json() : Promise.reject()).then(v => {
+    const KON = { win: /Windows\.zip$/, android: /\.apk$/, mac: /Mac\.zip$/, linux: /Linux\.zip$/ };
+    for (const li of $('vz').children) {
+      const a = v.assets.find(s => KON[li.dataset.os].test(s.name)); if (!a || !a.browser_download_url.startsWith('https://github.com/michalnet17/')) continue;
+      li.querySelector('a').href = a.browser_download_url; li.querySelector('small').textContent = a.size > 1e6 ? cislo(a.size / 1e6, 1) + NB + 'MB' : Math.round(a.size / 1e3) + NB + 'kB';
+      if (li === muj) $('hlavni').href = a.browser_download_url;
+    }
+    $('verze').textContent = `Verze ${v.tag_name.replace(/^v/, '')} z ${datum(Date.parse(v.published_at))}.`;
+  }).catch(() => {});
+}
+</script>
 </body>
 </html>
