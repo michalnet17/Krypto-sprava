@@ -1396,7 +1396,7 @@
   /* ---------- telefon: upozornění, zámek a widget (nativní část: Hlidac.java, Widget.java) ---------- */
   const PH = Platform.phone;
   const curMul = cur => { const r = RATES(); return cur === 'USD' ? 1 : cur === 'EUR' ? (r.usd && r.eur ? r.usd / r.eur : null) : r.usd || null; };   // 1 USD ve zvolené měně
-  const inCur = (v, cur) => { const n = C.fmtN(v, v >= 1000 || v % 1 === 0 ? 0 : v >= 1 ? 2 : 4); return cur === 'USD' ? '$' + n : n + ' ' + CURL[cur]; };
+  const inCur = (v, cur) => { const n = C.fmtN(v, Math.min(6, (String(v).split('.')[1] || '').length)); return cur === 'USD' ? '$' + n : n + ' ' + CURL[cur]; };
   const alTitle = a => `${a.sym} ${a.dir === 'up' ? 'nad' : 'pod'} ${inCur(a.val, a.cur)}`;
   const usdOf = sym => { const p = livePx(sym), r = ALL.R[sym]; return p ? p.usd : r ? r.summary.priceUsd : null; };
   const alSyms = () => [...new Set([...ALL.syms, ...tileKeys()])].filter(x => COINS[x]);

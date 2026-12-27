@@ -1,7 +1,8 @@
 """Zkouška Android appky v emulátoru: upozornění na cenu a časový test, widget, zámek.
 Jen smyšlená data. Spouští .github/workflows/emulator.yml: python3 tools/emulator_test.py <apk> <složka na snímky>"""
-import datetime, json, os, re, subprocess, sys, time, urllib.request
+import base64, datetime, io, json, os, re, subprocess, sys, time, urllib.request
 import websocket
+from PIL import Image
 
 APK, OUT, PKG = sys.argv[1], sys.argv[2], 'cz.adadane.app'
 os.makedirs(OUT, exist_ok=True)
@@ -20,7 +21,17 @@ API = 0
 def shot(name):
     global shots
     shots += 1
-    open(f'{OUT}/{shots:02d}-{name}.png', 'wb').write(adb('exec-out', 'screencap', '-p', raw=True))
+    png = adb('exec-out', 'screencap', '-p', raw=True)
+    open(f'{OUT}/{shots:02d}-{name}.png', 'wb').write(png)
+    try:   # zmenšený snímek i do výpisu, aby šel prohlédnout bez stahování příloh
+        im = Image.open(io.BytesIO(png)).convert('RGB')
+        b = io.BytesIO()
+        im.resize((420, im.height * 420 // im.width)).save(b, 'JPEG', quality=55)
+        s = base64.b64encode(b.getvalue()).decode()
+        for i in range(0, len(s), 6000):
+            print(f'SNIMEK {shots:02d}-{name} {s[i:i + 6000]}', flush=True)
+    except Exception as e:
+        print('snímek se nepovedl', name, e)
 
 
 def check(name, ok, info=''):
@@ -73,13 +84,16 @@ def tap_text(rx, t=12):
     """ťukne na prvek s textem (systémová okna)"""
     end = time.time() + t
     while time.time() < end:
+        hit = []
         for m in re.finditer(r'<node [^>]*>', ui()):
             n = m.group(0)
             txt = re.search(r' text="([^"]*)"', n).group(1) or re.search(r'content-desc="([^"]*)"', n).group(1)
             if re.search(rx, txt, re.I):
-                x0, y0, x1, y1 = map(int, re.search(r'bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', n).groups())
-                sh('input', 'tap', str((x0 + x1) // 2), str((y0 + y1) // 2))
-                return txt
+                hit.append(('clickable="true"' in n, txt, [int(x) for x in re.search(r'bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', n).groups()]))
+        if hit:   # nadpis okna mívá stejný text jako tlačítko → přednost má to, na co jde kliknout
+            c, txt, (x0, y0, x1, y1) = sorted(hit, key=lambda h: h[0])[-1]
+            sh('input', 'tap', str((x0 + x1) // 2), str((y0 + y1) // 2))
+            return txt
         time.sleep(1)
     return None
 
@@ -111,7 +125,7 @@ def state():
     now = datetime.datetime.now()
     ms = lambda y, m, d: int(datetime.datetime(y, m, d, 12).timestamp() * 1000)
     days = [(now - datetime.timedelta(days=i)).strftime('%Y-%m-%d') for i in range(900)]
-    ev = [('buy', ms(2021, 3, 5), 3000, 60000), ('buy', ms(now.year - 1, 5, 5), 1000, 16000), ('buy', ms(now.year, 2, 2), 500, 4500)]
+    ev = [('buy', ms(2021, 3, 5), 3000, 60000), ('buy', ms(now.year - 1, 5, 5), 1000, 16000), ('buy', ms(now.year, 2, 2), 500, 4500), ('withdraw', ms(now.year, 2, 3), 1e-06, 0), ('deposit', ms(now.year, 2, 4), 1e-06, 0)]
     E = [dict(date=t, kind=k, ada=a, note='', quoteCur='CZK', quoteAmt=c, source='Coinmate', file='ukazka.csv', row=i) for i, (k, t, a, c) in enumerate(ev)]
     return {'imports': [{'fileName': 'ukazka.csv', 'format': 'coinmate', 'source': 'Coinmate', 'events': E, 'skipped': 0, 'notes': [], 'coin': 'ADA', 'importedAt': 0}],
             'prices': {'ada_usd': {d: 0.4 for d in days}, 'cnb': {'USD': {d: 21.0 for d in days}, 'EUR': {d: 24.5 for d in days}}, 'coins': {}},
@@ -153,7 +167,7 @@ if API >= 33:
     js("document.querySelector('#tabs [data-tab=nastaveni]').click()")
     time.sleep(1.5)
     shot('nastaveni')
-    check('appka hlásí chybějící povolení', js("!!document.querySelector('#alPerm')") is True)
+    check('appka hlásí chybějící povolení', js("!!document.querySelector('#alPerm')") is True, js("AndroidBridge.phoneInfo()+' | '+document.querySelector('#view').innerText.replace(/\\s+/g,' ').slice(0,300)"))
     js("document.querySelector('#alPerm').click()")
     time.sleep(2)
     shot('dotaz-na-povoleni')
@@ -234,9 +248,13 @@ check('v Nastavení je zapnutý', js("document.querySelector('#phLock').checked"
 sh('am', 'force-stop', PKG)
 start(5)
 shot('zamceno-dotaz')
-sh('input', 'keyevent', 'KEYCODE_BACK')
-time.sleep(2)
 u = ui()
+for _ in range(4):   # první Zpět může jen schovat klávesnici
+    if 'je zamčená' in u:
+        break
+    sh('input', 'keyevent', 'KEYCODE_BACK')
+    time.sleep(1.5)
+    u = ui()
 shot('zamceno')
 check('po spuštění je zamčeno', 'Odemknout' in u and 'je zamčená' in u, re.findall(r' text="([^"]+)"', u))
 check('pod zámkem nejsou vidět částky', 'Kč' not in u)
@@ -252,9 +270,7 @@ check('po 20 s mimo appku se neptá', 'je zamčená' not in ui())
 sh('input', 'keyevent', 'KEYCODE_HOME')
 time.sleep(66)
 start(4)
-sh('input', 'keyevent', 'KEYCODE_BACK')
-time.sleep(1.5)
-check('po minutě mimo appku se zamkne', 'je zamčená' in ui())
+check('po minutě mimo appku se zamkne', 'Odemknout' in ui())
 shot('zamceno-po-minute')
 print('   zrušení PINu:', sh('locksettings', 'clear', '--old', '1234'))
 sh('am', 'force-stop', PKG)
@@ -266,6 +282,8 @@ log = adb('logcat', '-d')
 open(f'{OUT}/logcat.txt', 'w', encoding='utf-8').write(log)
 crash = [l for l in log.splitlines() if 'FATAL EXCEPTION' in l or ('AndroidRuntime' in l and PKG in l) or 'ANR in ' + PKG in l]
 check('žádný pád appky', not crash, crash[:4])
+for l in [l for l in log.splitlines() if 'AndroidRuntime' in l and ' E ' in l][:30]:
+    print('   ', l[:300])
 jsx = [l for l in log.splitlines() if 'chromium' in l and 'Uncaught' in l]
 check('žádná chyba JavaScriptu', not jsx, jsx[:3])
 print('\nCHYBY: ' + ', '.join(bad) if bad else '\nvše v pořádku')

@@ -96,11 +96,15 @@ public class Hlidac extends JobService {
             return;
         }
         if (js.getPendingJob(JOB) != null) return;
-        js.schedule(new JobInfo.Builder(JOB, new ComponentName(c, Hlidac.class))
-                .setPeriodic(30 * 60000L, 10 * 60000L)
-                .setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY)
-                .setPersisted(true)
-                .build());
+        try {
+            js.schedule(new JobInfo.Builder(JOB, new ComponentName(c, Hlidac.class))
+                    .setPeriodic(30 * 60000L, 10 * 60000L)
+                    .setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY)
+                    .setPersisted(true)
+                    .build());
+        } catch (Exception e) {   // hlídání nesmí shodit appku ani widget; chybu ukáže Nastavení
+            prefs(c).edit().putString("err", "hlídání nejde naplánovat: " + e.getMessage()).apply();
+        }
     }
 
     /* ---------- jedna kontrola ---------- */
