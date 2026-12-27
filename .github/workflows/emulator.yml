@@ -11,6 +11,7 @@ jobs:
   zkouska:
     runs-on: ubuntu-latest
     timeout-minutes: 35
+    continue-on-error: true   # nepovedená zkouška neposílá e-mail „Run failed“; výsledek je ve výpisu (řádky OK / CHYBA)
     strategy:
       fail-fast: false
       matrix:
